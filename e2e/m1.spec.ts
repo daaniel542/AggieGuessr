@@ -714,14 +714,10 @@ test.describe('M1 AggieGuessr browser QA suite', () => {
     expectNoOverlap(expandBtn, 'expandBtn', zoomControl, 'zoomControl', true)
 
     const photoControls = page.locator('.scene-controls')
-    if (await photoControls.isVisible()) {
-      const photoRect = await getVisibleRect(photoControls, 'photo scene controls')
-      const hudControlsRect = await getVisibleRect(
-        page.locator('.game-hud__scene-controls'),
-        'HUD scene controls',
-      )
-      expectNoOverlap(photoRect, 'photoControls', hudControlsRect, 'hudControls', true)
-    }
+    const photoRect = await getVisibleRect(photoControls, 'photo scene controls')
+    expectNoOverlap(photoRect, 'photoControls', timer, 'timer', true)
+    expectNoOverlap(photoRect, 'photoControls', submitBtn, 'submitBtn', true)
+    await expect(page.getByRole('button', { name: 'Reset view' })).toHaveCount(1)
 
     // Expanded mode at 1440x900
     await page.getByRole('button', { name: 'Expand map' }).click()
@@ -816,14 +812,10 @@ test.describe('M1 AggieGuessr browser QA suite', () => {
     expectNoOverlap(expandBtn, 'expandBtn', zoomControl, 'zoomControl', true)
 
     const photoControls = page.locator('.scene-controls')
-    if (await photoControls.isVisible()) {
-      const photoRect = await getVisibleRect(photoControls, 'photo scene controls')
-      const hudControlsRect = await getVisibleRect(
-        page.locator('.game-hud__scene-controls'),
-        'HUD scene controls',
-      )
-      expectNoOverlap(photoRect, 'photoControls', hudControlsRect, 'hudControls', true)
-    }
+    const photoRect = await getVisibleRect(photoControls, 'photo scene controls')
+    expectNoOverlap(photoRect, 'photoControls', timer, 'timer', true)
+    expectNoOverlap(photoRect, 'photoControls', submitBtn, 'submitBtn', true)
+    await expect(page.getByRole('button', { name: 'Reset view' })).toHaveCount(1)
 
     // Expanded mode at 1024x600
     await page.getByRole('button', { name: 'Expand map' }).click()

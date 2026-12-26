@@ -508,6 +508,14 @@ export function CampusMap({
         continue
       }
 
+      // Reserve the top-left zoom / collapse control zone so labels never hide behind buttons
+      const zoomExclusion = expandedRef.current
+        ? { left: 0, right: 230, top: 0, bottom: 215 }
+        : { left: 0, right: 52, top: 0, bottom: 84 }
+      if (boxesOverlap(box, zoomExclusion, 2)) {
+        continue
+      }
+
       let collides = false
       for (const existing of placed) {
         if (boxesOverlap(box, existing, 5)) {
@@ -739,6 +747,7 @@ export function CampusMap({
       map.off('moveend', handleViewChange)
       map.off('zoomend', handleViewChange)
       map.off('resize', handleViewChange)
+      map.stop()
       map.remove()
       mapRef.current = null
       baseLayerGroupRef.current = null
@@ -901,7 +910,6 @@ export function CampusMap({
 
     const startLatLng = L.latLng(revealResult.startPoint.lat, revealResult.startPoint.lng)
     const revealedGuess = revealResult.guessPoint
-    const animate = !isReducedMotion()
 
     if (revealedGuess !== null) {
       const guessLatLng = L.latLng(revealedGuess.lat, revealedGuess.lng)
@@ -916,7 +924,7 @@ export function CampusMap({
         }).addTo(revealGroup)
 
         map.setView(startLatLng, Math.min(REVEAL_MAX_ZOOM, Math.max(map.getZoom(), 16)), {
-          animate,
+          animate: false,
         })
       } else {
         L.polyline([guessLatLng, startLatLng], {
@@ -949,12 +957,13 @@ export function CampusMap({
                 paddingTopLeft: [72, 110],
                 paddingBottomRight: [410, 88],
                 maxZoom: REVEAL_MAX_ZOOM,
-                animate,
+                animate: false,
               }
             : {
-                padding: [44, 44],
+                paddingTopLeft: [56, 48],
+                paddingBottomRight: [40, 44],
                 maxZoom: REVEAL_MAX_ZOOM,
-                animate,
+                animate: false,
               },
         )
       }
@@ -966,7 +975,7 @@ export function CampusMap({
         zIndexOffset: 800,
       }).addTo(revealGroup)
 
-      map.setView(startLatLng, Math.min(REVEAL_MAX_ZOOM, 16), { animate })
+      map.setView(startLatLng, Math.min(REVEAL_MAX_ZOOM, 16), { animate: false })
     }
 
     renderLabels()

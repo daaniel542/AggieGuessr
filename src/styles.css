@@ -507,8 +507,8 @@ summary:focus-visible,
 }
 
 .map-dock[data-phase='revealed'] {
-  bottom: calc(var(--hud-edge) + 21rem);
-  height: min(var(--map-compact-height), calc(100svh - 26.5rem));
+  bottom: var(--hud-edge);
+  height: var(--map-compact-height);
 }
 
 .map-dock[data-expanded='true'] {
@@ -772,9 +772,7 @@ summary:focus-visible,
 }
 
 .game-hud[data-phase='revealed'] .game-hud__expand-btn {
-  bottom: calc(
-    var(--hud-edge) + 16.5rem + var(--map-compact-height) + var(--space-2)
-  );
+  bottom: calc(var(--hud-edge) + var(--map-compact-height) + var(--space-2));
 }
 
 .game-hud[data-expanded='true'] .game-hud__expand-btn {
@@ -926,8 +924,15 @@ summary:focus-visible,
   box-shadow: var(--shadow-panel);
 }
 
+.reveal-panel > * {
+  flex-shrink: 0;
+}
+
 .game-stage:not([data-expanded='true']) .reveal-panel {
-  max-height: min(20rem, calc(100svh - 14rem));
+  right: calc(var(--hud-edge) + var(--map-compact-width) + var(--space-3));
+  bottom: var(--hud-edge);
+  width: min(24rem, calc(100vw - var(--map-compact-width) - 3 * var(--hud-edge)));
+  max-height: calc(100svh - 5.5rem);
 }
 
 .game-stage[data-expanded='true'] .reveal-panel {

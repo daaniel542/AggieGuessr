@@ -241,14 +241,17 @@
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 6px;
+  gap: 5px;
   padding: 3px 8px;
-  background: rgba(248, 246, 240, 0.9);
+  background: rgba(248, 246, 240, 0.92);
   border-top: 1px solid rgba(15, 23, 42, 0.08);
   color: #334155;
   font-family: system-ui, -apple-system, sans-serif;
-  font-size: 10px;
+  font-size: 9.5px;
   line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .campus-map--expanded .campus-map__attribution {
