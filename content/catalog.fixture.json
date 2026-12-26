@@ -1,0 +1,60 @@
+{
+  "schemaVersion": 1,
+  "profile": "fixture",
+  "revision": "fixture-m1-2026-12-26",
+  "mapRevision": "osm-davis-pending",
+  "bounds": {
+    "south": 38.526,
+    "west": -121.772,
+    "north": 38.548,
+    "east": -121.734
+  },
+  "homepageCoverAssetId": "asset-cover-01",
+  "assets": {
+    "asset-cover-01": {
+      "id": "asset-cover-01",
+      "url": "/media/fixture/cover.jpg",
+      "kind": "cover",
+      "width": 1600,
+      "height": 1043,
+      "alt": "Campus water tower rising above trees and solar panels under a clear blue sky",
+      "credit": {
+        "sourceUrl": "https://commons.wikimedia.org/wiki/File:UC_Davis_-_University_of_California,_Davis_(25707342720).jpg",
+        "creator": "Tony Webster",
+        "license": "CC BY-SA 2.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0/",
+        "edits": "Resized from 2892x1886 to 1600x1043 JPEG and stripped EXIF/metadata segments for web delivery.",
+        "verifiedAt": "2026-12-26"
+      }
+    },
+    "asset-fixture-01": {
+      "id": "asset-fixture-01",
+      "url": "/media/fixture/mrak-lake-spafford.jpg",
+      "kind": "photo",
+      "width": 1440,
+      "height": 1084,
+      "alt": "View across a tree-lined campus waterway toward a light-colored administration building on the far bank",
+      "credit": {
+        "sourceUrl": "https://commons.wikimedia.org/wiki/File:Mrak_Hall_(UC_Davis)_Across_Lake_Spafford.jpg",
+        "creator": "KMashian",
+        "license": "CC BY 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+        "edits": "Resized from 4080x3072 to 1440x1084 JPEG and stripped EXIF/metadata segments for web delivery.",
+        "verifiedAt": "2026-12-26"
+      }
+    }
+  },
+  "rounds": [
+    {
+      "kind": "photo",
+      "id": "round-fixture-01",
+      "label": "Mrak Hall across Lake Spafford",
+      "revealNote": "Taken from the north bank of Lake Spafford looking across the water toward Mrak Hall.",
+      "assetId": "asset-fixture-01",
+      "camera": {
+        "lat": 38.537628,
+        "lng": -121.747589
+      }
+    }
+  ]
+}
