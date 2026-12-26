@@ -506,7 +506,7 @@ summary:focus-visible,
   box-shadow: var(--shadow-map);
 }
 
-.map-dock[data-phase='revealed'] {
+.map-dock[data-phase='revealed']:not([data-expanded='true']) {
   bottom: var(--hud-edge);
   height: var(--map-compact-height);
 }
@@ -771,7 +771,7 @@ summary:focus-visible,
   border-radius: var(--radius-sm);
 }
 
-.game-hud[data-phase='revealed'] .game-hud__expand-btn {
+.game-hud[data-phase='revealed']:not([data-expanded='true']) .game-hud__expand-btn {
   bottom: calc(var(--hud-edge) + var(--map-compact-height) + var(--space-2));
 }
 
@@ -1432,12 +1432,12 @@ summary:focus-visible,
     max-width: min(17.5rem, calc(100vw - var(--map-compact-width) - 3 * var(--hud-edge)));
   }
 
-  .map-dock[data-phase='revealed'] {
+  .map-dock[data-phase='revealed']:not([data-expanded='true']) {
     bottom: var(--hud-edge);
     height: var(--map-compact-height);
   }
 
-  .game-hud[data-phase='revealed'] .game-hud__expand-btn {
+  .game-hud[data-phase='revealed']:not([data-expanded='true']) .game-hud__expand-btn {
     bottom: calc(var(--hud-edge) + var(--map-compact-height) + var(--space-2));
   }
 

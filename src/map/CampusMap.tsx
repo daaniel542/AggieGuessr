@@ -10,8 +10,8 @@ const GEOJSON_URL = `${import.meta.env.BASE_URL}map/uc-davis.geojson`
 const COINCIDENT_THRESHOLD_METERS = 5
 const KEYBOARD_PAN_PIXELS = 84
 const DEFAULT_MIN_ZOOM = 13
-const DEFAULT_MAX_ZOOM = 19
-const REVEAL_MAX_ZOOM = 18
+const DEFAULT_MAX_ZOOM = 20
+const REVEAL_MAX_ZOOM = 19
 
 type LayerName = 'water' | 'waterway' | 'park' | 'building' | 'road' | 'landmark'
 
@@ -404,6 +404,8 @@ export function CampusMap({
   const phaseRef = useRef(phase)
   const roundTokenRef = useRef(roundToken)
   const expandedRef = useRef(expanded)
+  const revealResultRef = useRef(revealResult)
+  const labelRafRef = useRef<number | null>(null)
   const onPinChangeRef = useRef(onPinChange)
   const onPinRejectedRef = useRef(onPinRejected)
   const onReadyRef = useRef(onReady)
@@ -428,6 +430,7 @@ export function CampusMap({
     phaseRef.current = phase
     roundTokenRef.current = roundToken
     expandedRef.current = expanded
+    revealResultRef.current = revealResult
     onPinChangeRef.current = onPinChange
     onPinRejectedRef.current = onPinRejected
     onReadyRef.current = onReady
@@ -667,6 +670,60 @@ export function CampusMap({
     [fitCampusBounds, renderLabels],
   )
 
+  const fitRevealBounds = useCallback((map: L.Map) => {
+    const activeReveal = revealResultRef.current
+    if (phaseRef.current !== 'revealed' || activeReveal === null) return
+
+    const startLatLng = L.latLng(
+      activeReveal.startPoint.lat,
+      activeReveal.startPoint.lng,
+    )
+    const revealedGuess = activeReveal.guessPoint
+
+    if (revealedGuess !== null) {
+      const guessLatLng = L.latLng(revealedGuess.lat, revealedGuess.lng)
+      const dist = leafletDistanceMeters(revealedGuess, activeReveal.startPoint)
+
+      if (dist <= COINCIDENT_THRESHOLD_METERS) {
+        map.setView(startLatLng, Math.min(REVEAL_MAX_ZOOM, Math.max(map.getZoom(), 16)), {
+          animate: false,
+        })
+        return
+      }
+
+      const fitBounds = L.latLngBounds([guessLatLng, startLatLng])
+      const mapSize = map.getSize()
+      const expandedRevealPadding: L.FitBoundsOptions =
+        mapSize.x > 760
+          ? {
+              paddingTopLeft: [80, 120],
+              paddingBottomRight: [430, 100],
+              maxZoom: REVEAL_MAX_ZOOM,
+              animate: false,
+            }
+          : {
+              paddingTopLeft: [36, 96],
+              paddingBottomRight: [36, Math.min(280, Math.round(mapSize.y * 0.48))],
+              maxZoom: REVEAL_MAX_ZOOM,
+              animate: false,
+            }
+      map.fitBounds(
+        fitBounds,
+        expandedRef.current
+          ? expandedRevealPadding
+          : {
+              paddingTopLeft: [56, 48],
+              paddingBottomRight: [40, 44],
+              maxZoom: REVEAL_MAX_ZOOM,
+              animate: false,
+            },
+      )
+      return
+    }
+
+    map.setView(startLatLng, Math.min(REVEAL_MAX_ZOOM, 16), { animate: false })
+  }, [])
+
   // Mount single Leaflet map instance once
   useEffect(() => {
     const el = mapElRef.current
@@ -682,6 +739,13 @@ export function CampusMap({
       attributionControl: false,
       minZoom: DEFAULT_MIN_ZOOM,
       maxZoom: DEFAULT_MAX_ZOOM,
+      zoomSnap: 0.25,
+      zoomDelta: 0.5,
+      wheelPxPerZoomLevel: 120,
+      wheelDebounceTime: 20,
+      inertia: true,
+      inertiaDeceleration: 3000,
+      easeLinearity: 0.25,
       maxBounds: initialBounds.pad(0.18),
       maxBoundsViscosity: 0.85,
       worldCopyJump: false,
@@ -726,12 +790,18 @@ export function CampusMap({
     }
 
     const handleViewChange = () => {
-      renderLabels()
+      if (labelRafRef.current !== null) return
+      labelRafRef.current = window.requestAnimationFrame(() => {
+        labelRafRef.current = null
+        renderLabels()
+      })
     }
 
     map.on('dragstart', handleDragStart)
     map.on('dragend', handleDragEnd)
     map.on('click', handleClick)
+    map.on('move', handleViewChange)
+    map.on('zoom', handleViewChange)
     map.on('moveend', handleViewChange)
     map.on('zoomend', handleViewChange)
     map.on('resize', handleViewChange)
@@ -741,9 +811,15 @@ export function CampusMap({
 
     return () => {
       abortController.abort()
+      if (labelRafRef.current !== null) {
+        window.cancelAnimationFrame(labelRafRef.current)
+        labelRafRef.current = null
+      }
       map.off('dragstart', handleDragStart)
       map.off('dragend', handleDragEnd)
       map.off('click', handleClick)
+      map.off('move', handleViewChange)
+      map.off('zoom', handleViewChange)
       map.off('moveend', handleViewChange)
       map.off('zoomend', handleViewChange)
       map.off('resize', handleViewChange)
@@ -821,29 +897,37 @@ export function CampusMap({
     const initialCenter = map.getCenter()
     const initialZoom = map.getZoom()
     let userMoved = false
+    let isProgrammatic = false
 
     const handleUserMove = () => {
-      userMoved = true
-    }
-    map.once('movestart', handleUserMove)
-    map.once('zoomstart', handleUserMove)
-
-    const raf1 = window.requestAnimationFrame(() => {
-      const targetCenter = userMoved ? map.getCenter() : initialCenter
-      const targetZoom = userMoved ? map.getZoom() : initialZoom
-      map.invalidateSize({ animate: false })
-      map.setView(targetCenter, targetZoom, { animate: false })
-      renderLabels()
-    })
-    const timer = window.setTimeout(() => {
-      const currentCenter = map.getCenter()
-      const currentZoom = map.getZoom()
-      map.invalidateSize({ animate: false })
-      if (!userMoved) {
-        map.setView(currentCenter, currentZoom, { animate: false })
+      if (!isProgrammatic) {
+        userMoved = true
       }
-      renderLabels()
-    }, 180)
+    }
+    map.on('movestart', handleUserMove)
+    map.on('zoomstart', handleUserMove)
+
+    const applyView = (isFollowup: boolean) => {
+      isProgrammatic = true
+      try {
+        map.invalidateSize({ animate: false })
+        if (phaseRef.current === 'revealed' && expanded && !userMoved) {
+          fitRevealBounds(map)
+        } else if (!isFollowup) {
+          const targetCenter = userMoved ? map.getCenter() : initialCenter
+          const targetZoom = userMoved ? map.getZoom() : initialZoom
+          map.setView(targetCenter, targetZoom, { animate: false })
+        } else if (!userMoved) {
+          map.setView(map.getCenter(), map.getZoom(), { animate: false })
+        }
+        renderLabels()
+      } finally {
+        isProgrammatic = false
+      }
+    }
+
+    const raf1 = window.requestAnimationFrame(() => applyView(false))
+    const timer = window.setTimeout(() => applyView(true), 180)
 
     return () => {
       map.off('movestart', handleUserMove)
@@ -851,7 +935,7 @@ export function CampusMap({
       window.cancelAnimationFrame(raf1)
       window.clearTimeout(timer)
     }
-  }, [expanded, renderLabels])
+  }, [expanded, fitRevealBounds, renderLabels])
 
   // Escape closes expanded map and restores focus to expandButtonRef
   useEffect(() => {
@@ -922,10 +1006,6 @@ export function CampusMap({
           keyboard: false,
           zIndexOffset: 800,
         }).addTo(revealGroup)
-
-        map.setView(startLatLng, Math.min(REVEAL_MAX_ZOOM, Math.max(map.getZoom(), 16)), {
-          animate: false,
-        })
       } else {
         L.polyline([guessLatLng, startLatLng], {
           color: '#1e293b',
@@ -948,34 +1028,6 @@ export function CampusMap({
           keyboard: false,
           zIndexOffset: 800,
         }).addTo(revealGroup)
-
-        const fitBounds = L.latLngBounds([guessLatLng, startLatLng])
-        const mapSize = map.getSize()
-        const expandedRevealPadding: L.FitBoundsOptions =
-          mapSize.x > 760
-            ? {
-                paddingTopLeft: [72, 110],
-                paddingBottomRight: [410, 88],
-                maxZoom: REVEAL_MAX_ZOOM,
-                animate: false,
-              }
-            : {
-                paddingTopLeft: [36, 96],
-                paddingBottomRight: [36, Math.min(280, Math.round(mapSize.y * 0.48))],
-                maxZoom: REVEAL_MAX_ZOOM,
-                animate: false,
-              }
-        map.fitBounds(
-          fitBounds,
-          expandedRef.current
-            ? expandedRevealPadding
-            : {
-                paddingTopLeft: [56, 48],
-                paddingBottomRight: [40, 44],
-                maxZoom: REVEAL_MAX_ZOOM,
-                animate: false,
-              },
-        )
       }
     } else {
       L.marker(startLatLng, {
@@ -984,12 +1036,12 @@ export function CampusMap({
         keyboard: false,
         zIndexOffset: 800,
       }).addTo(revealGroup)
-
-      map.setView(startLatLng, Math.min(REVEAL_MAX_ZOOM, 16), { animate: false })
     }
 
+    map.invalidateSize({ animate: false })
+    fitRevealBounds(map)
     renderLabels()
-  }, [phase, revealResult, renderLabels])
+  }, [phase, revealResult, fitRevealBounds, renderLabels])
 
   const handleKeyDown = (ev: React.KeyboardEvent<HTMLDivElement>) => {
     const map = mapRef.current

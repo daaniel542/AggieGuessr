@@ -67,6 +67,7 @@ export function App() {
     number | null
   >(null)
   const [mapExpanded, setMapExpanded] = useState(false)
+  const [revealCollapsedByUser, setRevealCollapsedByUser] = useState(false)
   const [resetSignal, setResetSignal] = useState(0)
   const [sceneStatus, setSceneStatus] = useState<SceneStatus>(DEFAULT_SCENE_STATUS)
   const [pinFeedback, setPinFeedback] = useState<string | null>(null)
@@ -138,6 +139,7 @@ export function App() {
     setPinFeedback(null)
     setSceneStatus(DEFAULT_SCENE_STATUS)
     setFrozenRemainingSeconds(null)
+    setRevealCollapsedByUser(false)
   }, [])
 
   const handleStart = useCallback(() => {
@@ -231,9 +233,21 @@ export function App() {
     setResetSignal((count) => count + 1)
   }, [])
 
-  const handleToggleMapExpanded = useCallback((expanded?: boolean) => {
-    setMapExpanded((prev) => (typeof expanded === 'boolean' ? expanded : !prev))
-  }, [])
+  const effectiveMapExpanded =
+    state.phase === 'revealed' ? !revealCollapsedByUser : mapExpanded
+
+  const handleToggleMapExpanded = useCallback(
+    (expanded?: boolean) => {
+      if (state.phase === 'revealed') {
+        setRevealCollapsedByUser((prev) =>
+          typeof expanded === 'boolean' ? !expanded : !prev,
+        )
+        return
+      }
+      setMapExpanded((prev) => (typeof expanded === 'boolean' ? expanded : !prev))
+    },
+    [state.phase],
+  )
 
   const credits: CreditEntry[] = useMemo(() => {
     if (!catalog) return []
@@ -363,7 +377,7 @@ export function App() {
       <div
         className="game-stage"
         data-phase={state.phase}
-        data-expanded={mapExpanded ? 'true' : 'false'}
+        data-expanded={effectiveMapExpanded ? 'true' : 'false'}
       >
         <div className="sr-only" aria-live="polite" aria-atomic="true">
           {revealLiveAnnouncement}
@@ -387,16 +401,16 @@ export function App() {
 
         <section
           className="map-dock"
-          data-expanded={mapExpanded ? 'true' : 'false'}
+          data-expanded={effectiveMapExpanded ? 'true' : 'false'}
           data-phase={state.phase}
-          aria-label={mapExpanded ? 'Expanded campus map' : 'Campus map'}
+          aria-label={effectiveMapExpanded ? 'Expanded campus map' : 'Campus map'}
         >
           <div className="map-dock__frame">
             <CampusMap
               bounds={catalog.bounds}
               phase={state.phase}
               roundToken={state.roundToken}
-              expanded={mapExpanded}
+              expanded={effectiveMapExpanded}
               onToggleExpanded={handleToggleMapExpanded}
               guessPoint={state.guessPoint}
               revealResult={revealResult}
@@ -420,7 +434,7 @@ export function App() {
           isFallback={sceneStatus.isFallback}
           canResetScene={sceneStatus.canReset}
           hasPin={state.guessPoint !== null}
-          mapExpanded={mapExpanded}
+          mapExpanded={effectiveMapExpanded}
           canSubmit={canSubmit}
           fallbackMessage={sceneStatus.fallbackMessage}
           stepError={sceneStatus.stepError}

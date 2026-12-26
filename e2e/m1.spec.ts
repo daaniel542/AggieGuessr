@@ -452,6 +452,8 @@ test.describe('M1 AggieGuessr browser QA suite', () => {
     const revealPanel = page.locator('.reveal-panel')
     await expect(revealPanel).toBeVisible()
     await expect(revealPanel).toContainText('Mrak Hall across Lake Spafford')
+    await expect(page.locator('.map-dock')).toHaveAttribute('data-expanded', 'true')
+    await expect(page.locator('.campus-map')).toHaveClass(/campus-map--expanded/)
 
     const leadText = (await revealPanel.locator('.reveal-panel__lead').textContent()) ?? ''
     expect(leadText).toMatch(/[\d,]+\s*m away\s*·\s*[\d,]+\s*\/\s*1,000 points/)
@@ -523,9 +525,11 @@ test.describe('M1 AggieGuessr browser QA suite', () => {
     await expect(page.locator('.map-dock')).toHaveAttribute('data-expanded', 'true')
     await page.waitForTimeout(250)
 
-    // Zoom in once so Lake Spafford / Mrak Hall labels are easily clickable if present
+    // Zoom in (+1.0 total with smooth 0.5 zoomDelta) so Lake Spafford / Mrak Hall labels are easily clickable
     await page.locator('.leaflet-control-zoom-in').click()
-    await page.waitForTimeout(200)
+    await page.waitForTimeout(180)
+    await page.locator('.leaflet-control-zoom-in').click()
+    await page.waitForTimeout(250)
 
     const targetLabel = page
       .locator('.campus-map__labels .campus-map__label')
