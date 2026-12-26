@@ -4,10 +4,14 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
+    "dev": "vite --mode fixture",
     "build": "tsc -b && vite build",
+    "build:fixture": "tsc -b && vite build --mode fixture",
     "lint": "oxlint",
     "preview": "vite preview",
+    "preview:fixture": "vite preview --outDir dist-fixture",
+    "check:content:fixture": "node scripts/validate-content.ts --profile fixture",
+    "check:content:release": "node scripts/validate-content.ts --profile release",
     "check": "tsc -b && oxlint",
     "test": "vitest run",
     "test:e2e": "playwright test"
