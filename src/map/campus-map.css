@@ -1,0 +1,372 @@
+.campus-map {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 180px;
+  overflow: hidden;
+  border-radius: 12px;
+  border: 1px solid rgba(15, 23, 42, 0.16);
+  background: #f4f1ea;
+  box-shadow: 0 10px 30px rgba(8, 22, 42, 0.28);
+  outline: none;
+  isolation: isolate;
+}
+
+.campus-map:focus-visible {
+  box-shadow:
+    0 0 0 3px #2563eb,
+    0 12px 32px rgba(8, 22, 42, 0.34);
+}
+
+.campus-map--expanded {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  width: 100vw;
+  height: 100dvh;
+  border-radius: 0;
+  border: none;
+  box-shadow: none;
+}
+
+.campus-map__canvas {
+  width: 100%;
+  height: 100%;
+  background: #f4f1ea;
+}
+
+.campus-map__canvas .leaflet-container {
+  font-family: system-ui, -apple-system, sans-serif;
+  background: #f4f1ea;
+}
+
+/* Keep Leaflet controls compact and crisp */
+.campus-map .leaflet-top.leaflet-left {
+  top: 10px;
+  left: 10px;
+}
+
+.campus-map .leaflet-bar {
+  border: 1px solid rgba(15, 23, 42, 0.16);
+  border-radius: 8px;
+  overflow: hidden;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.12);
+}
+
+.campus-map .leaflet-bar a {
+  width: 30px;
+  height: 30px;
+  line-height: 28px;
+  background: rgba(255, 255, 255, 0.94);
+  color: #0f172a;
+  font-weight: 600;
+  border-bottom-color: rgba(15, 23, 42, 0.12);
+}
+
+.campus-map .leaflet-bar a:hover,
+.campus-map .leaflet-bar a:focus-visible {
+  background: #ffffff;
+  color: #1d4ed8;
+}
+
+.campus-map--expanded .leaflet-top.leaflet-left {
+  top: 76px;
+  left: 16px;
+}
+
+/* Collision-checked vector label layer */
+.campus-map__labels {
+  position: absolute;
+  inset: 0;
+  z-index: 420;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+}
+
+.campus-map__label {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  white-space: nowrap;
+  font-family: system-ui, -apple-system, sans-serif;
+  line-height: 1.15;
+  letter-spacing: 0.01em;
+  text-align: center;
+  pointer-events: none;
+  paint-order: stroke fill;
+  text-shadow:
+    -1.5px -1.5px 0 rgba(248, 246, 240, 0.95),
+    1.5px -1.5px 0 rgba(248, 246, 240, 0.95),
+    -1.5px 1.5px 0 rgba(248, 246, 240, 0.95),
+    1.5px 1.5px 0 rgba(248, 246, 240, 0.95),
+    0 0 4px rgba(248, 246, 240, 0.95);
+}
+
+.campus-map__label--road-major {
+  font-size: 11px;
+  font-weight: 700;
+  color: #334155;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.campus-map__label--road-local {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #475569;
+}
+
+.campus-map__label--water {
+  font-size: 11px;
+  font-weight: 600;
+  font-style: italic;
+  color: #1d5d8c;
+  text-shadow:
+    -1.5px -1.5px 0 rgba(235, 246, 255, 0.92),
+    1.5px -1.5px 0 rgba(235, 246, 255, 0.92),
+    -1.5px 1.5px 0 rgba(235, 246, 255, 0.92),
+    1.5px 1.5px 0 rgba(235, 246, 255, 0.92);
+}
+
+.campus-map__label--landmark {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #1e293b;
+}
+
+.campus-map__label--hall {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #334155;
+}
+
+.campus-map__label--minor {
+  font-size: 10px;
+  font-weight: 500;
+  color: #475569;
+}
+
+.campus-map__label--park {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #2f5e3e;
+  letter-spacing: 0.02em;
+}
+
+/* Keyboard-focus center reticle */
+.campus-map__crosshair {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 440;
+  width: 24px;
+  height: 24px;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 140ms ease;
+}
+
+.campus-map:focus-visible .campus-map__crosshair,
+.campus-map--guessing.campus-map--focused .campus-map__crosshair {
+  opacity: 1;
+}
+
+.campus-map__crosshair::before,
+.campus-map__crosshair::after {
+  content: '';
+  position: absolute;
+  background: #1d4ed8;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.9);
+}
+
+.campus-map__crosshair::before {
+  top: 50%;
+  left: 0;
+  right: 0;
+  height: 2px;
+  transform: translateY(-50%);
+}
+
+.campus-map__crosshair::after {
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  transform: translateX(-50%);
+}
+
+/* Center-pin action button */
+.campus-map__center-pin-btn {
+  position: absolute;
+  right: 10px;
+  bottom: 30px;
+  z-index: 460;
+  appearance: none;
+  border: 1px solid rgba(15, 23, 42, 0.18);
+  border-radius: 999px;
+  padding: 5px 10px;
+  background: rgba(255, 255, 255, 0.94);
+  color: #0f172a;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.16);
+}
+
+.campus-map--expanded .campus-map__center-pin-btn {
+  right: 16px;
+  bottom: 36px;
+  padding: 7px 13px;
+  font-size: 12px;
+}
+
+.campus-map__center-pin-btn:hover {
+  background: #ffffff;
+  color: #1d4ed8;
+}
+
+.campus-map__center-pin-btn:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
+/* Always-visible ODbL attribution bar */
+.campus-map__attribution {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 450;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  padding: 3px 8px;
+  background: rgba(248, 246, 240, 0.9);
+  border-top: 1px solid rgba(15, 23, 42, 0.08);
+  color: #334155;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 10px;
+  line-height: 1.2;
+}
+
+.campus-map--expanded .campus-map__attribution {
+  padding: 4px 12px;
+  font-size: 11px;
+}
+
+.campus-map__attribution a {
+  color: #1d4ed8;
+  text-decoration: none;
+  font-weight: 600;
+}
+
+.campus-map__attribution a:hover,
+.campus-map__attribution a:focus-visible {
+  text-decoration: underline;
+}
+
+/* Custom pin markers */
+.campus-map__pin-icon {
+  background: transparent;
+  border: none;
+}
+
+.campus-map__marker {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.campus-map__marker-badge {
+  position: absolute;
+  bottom: calc(100% + 4px);
+  white-space: nowrap;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: #ffffff;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.3);
+}
+
+.campus-map__marker-shape {
+  display: block;
+  box-sizing: border-box;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.35);
+}
+
+.campus-map__marker--you .campus-map__marker-shape {
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: #2563eb;
+  border: 3px solid #ffffff;
+}
+
+.campus-map__marker--you .campus-map__marker-badge {
+  background: #1d4ed8;
+}
+
+.campus-map__marker--start .campus-map__marker-shape {
+  width: 16px;
+  height: 16px;
+  border-radius: 3px;
+  background: #d97706;
+  border: 3px solid #ffffff;
+  transform: rotate(45deg);
+}
+
+.campus-map__marker--start .campus-map__marker-badge {
+  background: #b45309;
+}
+
+.campus-map__marker--combined .campus-map__marker-shape {
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #2563eb 50%, #d97706 50%);
+  border: 3px solid #ffffff;
+}
+
+.campus-map__marker--combined .campus-map__marker-badge {
+  background: #0f172a;
+}
+
+.campus-map--guessing .campus-map__canvas .leaflet-container {
+  cursor: crosshair;
+}
+
+.campus-map--guessing .campus-map__canvas .leaflet-dragging .leaflet-container,
+.campus-map--guessing .campus-map__canvas .leaflet-container.leaflet-dragging {
+  cursor: grabbing;
+}
+
+/* Loading state overlay */
+.campus-map__loading {
+  position: absolute;
+  inset: 0;
+  z-index: 470;
+  display: grid;
+  place-content: center;
+  background: rgba(244, 241, 234, 0.85);
+  color: #334155;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 12px;
+  font-weight: 600;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .campus-map__crosshair {
+    transition: none;
+  }
+}
