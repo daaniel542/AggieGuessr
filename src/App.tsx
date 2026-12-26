@@ -1,0 +1,421 @@
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+} from 'react'
+import {
+  LOAD_TIMEOUT_MS,
+  ROUND_DURATION_SECONDS,
+  getRoundStartPoint,
+  type AppError,
+  type CreditEntry,
+  type Point,
+  type SceneStatus,
+} from './contracts'
+import { loadCatalog } from './content/loader'
+import {
+  computeRemainingSeconds,
+  computeTotalScore,
+  createInitialGameState,
+  drawRoundOrder,
+  gameReducer,
+  isCriticalTime,
+  isWarningTime,
+} from './game'
+import { CampusMap, leafletDistanceMeters } from './map'
+import { SceneViewer } from './scenes'
+import { GameHud, Home, Recap, RevealPanel } from './screens'
+
+const DEFAULT_SCENE_STATUS: SceneStatus = {
+  isWalk: false,
+  isFallback: false,
+  currentNodeId: null,
+  canReset: false,
+  fallbackMessage: null,
+  stepError: null,
+}
+
+export function App() {
+  const catalogResult = useMemo(() => loadCatalog(__BUILD_PROFILE__), [])
+  const catalog = catalogResult.ok ? catalogResult.catalog : null
+
+  const roundsById = useMemo(() => {
+    const record: Record<string, NonNullable<typeof catalog>['rounds'][number]> =
+      {}
+    if (catalog) {
+      for (const round of catalog.rounds) {
+        record[round.id] = round
+      }
+    }
+    return record
+  }, [catalog])
+
+  const [state, rawDispatch] = useReducer(
+    (current: ReturnType<typeof createInitialGameState>, action: Parameters<typeof gameReducer>[1]) =>
+      gameReducer(current, action, {
+        distanceMeters: leafletDistanceMeters,
+        roundsById,
+      }),
+    undefined,
+    createInitialGameState,
+  )
+
+  const [nowMs, setNowMs] = useState(() => Date.now())
+  const [mapExpanded, setMapExpanded] = useState(false)
+  const [resetSignal, setResetSignal] = useState(0)
+  const [sceneStatus, setSceneStatus] = useState<SceneStatus>(DEFAULT_SCENE_STATUS)
+  const [pinFeedback, setPinFeedback] = useState<string | null>(null)
+  const expandButtonRef = useRef<HTMLButtonElement | null>(null)
+  const startLockRef = useRef(false)
+
+  const currentRoundId = state.roundOrder[state.currentIndex] ?? null
+  const currentRound = currentRoundId ? (roundsById[currentRoundId] ?? null) : null
+  const currentResult =
+    state.phase === 'revealed'
+      ? (state.results.find((entry) => entry.roundId === currentRoundId) ?? null)
+      : null
+
+  // Release the double-click start guard once leaving home.
+  useEffect(() => {
+    if (state.phase !== 'home') {
+      startLockRef.current = false
+    }
+  }, [state.phase])
+
+  // Drive countdown ticks while a round deadline is active.
+  useEffect(() => {
+    if (state.deadlineMs === null) return
+
+    const tick = () => {
+      const now = Date.now()
+      setNowMs(now)
+      rawDispatch({ type: 'TICK', now })
+    }
+
+    tick()
+    const intervalId = window.setInterval(tick, 250)
+    return () => window.clearInterval(intervalId)
+  }, [state.deadlineMs, state.roundToken])
+
+  // Immediately enforce expiry when returning from a throttled/hidden tab.
+  useEffect(() => {
+    const handleVisibilityChange = () => {
+      const now = Date.now()
+      setNowMs(now)
+      rawDispatch({ type: 'VISIBILITY_CHANGE', now })
+    }
+    document.addEventListener('visibilitychange', handleVisibilityChange)
+    return () =>
+      document.removeEventListener('visibilitychange', handleVisibilityChange)
+  }, [])
+
+  // Guard hanging initial loads with a 12-second recoverable error.
+  useEffect(() => {
+    if (state.phase !== 'loading') return
+    const activeToken = state.roundToken
+    const timeoutId = window.setTimeout(() => {
+      rawDispatch({
+        type: 'RESOURCE_ERROR',
+        roundToken: activeToken,
+        now: Date.now(),
+        error: {
+          code: 'timeout_load',
+          message:
+            'This round took too long to load. Check your connection and retry.',
+          retryable: true,
+        },
+      })
+    }, LOAD_TIMEOUT_MS)
+    return () => window.clearTimeout(timeoutId)
+  }, [state.phase, state.roundToken])
+
+  const resetRoundUiState = useCallback(() => {
+    setPinFeedback(null)
+    setSceneStatus(DEFAULT_SCENE_STATUS)
+  }, [])
+
+  const handleStart = useCallback(() => {
+    if (!catalog || startLockRef.current) return
+    startLockRef.current = true
+    const order = drawRoundOrder(catalog.rounds, catalog.profile)
+    const now = Date.now()
+    setNowMs(now)
+    setMapExpanded(false)
+    resetRoundUiState()
+    rawDispatch({ type: 'START_GAME', roundOrder: order, now })
+  }, [catalog, resetRoundUiState])
+
+  const handleReplay = useCallback(() => {
+    if (!catalog) return
+    const order = drawRoundOrder(catalog.rounds, catalog.profile)
+    const now = Date.now()
+    setNowMs(now)
+    setMapExpanded(false)
+    resetRoundUiState()
+    rawDispatch({ type: 'REPLAY', roundOrder: order, now })
+  }, [catalog, resetRoundUiState])
+
+  const handleMapReady = useCallback((roundToken: number) => {
+    const now = Date.now()
+    setNowMs(now)
+    rawDispatch({ type: 'MAP_READY', roundToken, now })
+  }, [])
+
+  const handleSceneReady = useCallback((roundToken: number) => {
+    const now = Date.now()
+    setNowMs(now)
+    rawDispatch({ type: 'SCENE_READY', roundToken, now })
+  }, [])
+
+  const handleResourceError = useCallback((roundToken: number, error: AppError) => {
+    const now = Date.now()
+    setNowMs(now)
+    rawDispatch({ type: 'RESOURCE_ERROR', roundToken, error, now })
+  }, [])
+
+  const handlePinChange = useCallback(
+    (point: Point) => {
+      setPinFeedback(null)
+      const now = Date.now()
+      setNowMs(now)
+      rawDispatch({
+        type: 'PLACE_PIN',
+        roundToken: state.roundToken,
+        point,
+        now,
+      })
+    },
+    [state.roundToken],
+  )
+
+  const handlePinRejected = useCallback((message: string) => {
+    setPinFeedback(message)
+  }, [])
+
+  const handleSubmit = useCallback(() => {
+    const now = Date.now()
+    setNowMs(now)
+    rawDispatch({ type: 'SUBMIT_GUESS', roundToken: state.roundToken, now })
+  }, [state.roundToken])
+
+  const handleRetry = useCallback(() => {
+    const now = Date.now()
+    setNowMs(now)
+    resetRoundUiState()
+    rawDispatch({ type: 'RETRY_ROUND', roundToken: state.roundToken, now })
+  }, [resetRoundUiState, state.roundToken])
+
+  const handleAdvance = useCallback(() => {
+    const now = Date.now()
+    setNowMs(now)
+    const isLastRound = state.currentIndex + 1 >= state.roundOrder.length
+    if (isLastRound) {
+      rawDispatch({ type: 'SEE_RESULTS', now })
+    } else {
+      setMapExpanded(false)
+      resetRoundUiState()
+      rawDispatch({ type: 'NEXT_ROUND', now })
+    }
+  }, [resetRoundUiState, state.currentIndex, state.roundOrder.length])
+
+  const handleResetView = useCallback(() => {
+    setResetSignal((count) => count + 1)
+  }, [])
+
+  const handleToggleMapExpanded = useCallback((expanded?: boolean) => {
+    setMapExpanded((prev) => (typeof expanded === 'boolean' ? expanded : !prev))
+  }, [])
+
+  const credits: CreditEntry[] = useMemo(() => {
+    if (!catalog) return []
+    const entries: CreditEntry[] = []
+    const seen = new Set<string>()
+    for (const result of state.results) {
+      const round = roundsById[result.roundId]
+      if (!round) continue
+      const assetId =
+        round.kind === 'photo' ? round.assetId : round.fallbackAssetId
+      const asset = catalog.assets[assetId]
+      if (asset && !seen.has(asset.id)) {
+        seen.add(asset.id)
+        entries.push({
+          id: asset.id,
+          label: `${round.label} (Round ${result.roundNumber})`,
+          credit: asset.credit,
+        })
+      }
+    }
+    const coverAsset = catalog.assets[catalog.homepageCoverAssetId]
+    if (coverAsset && !seen.has(coverAsset.id)) {
+      entries.push({
+        id: coverAsset.id,
+        label: 'Homepage cover photo',
+        credit: coverAsset.credit,
+      })
+    }
+    return entries
+  }, [catalog, roundsById, state.results])
+
+  if (!catalogResult.ok || !catalog) {
+    const firstIssue = !catalogResult.ok
+      ? `${catalogResult.issues[0]?.message ?? 'Catalog validation failed.'}`
+      : 'Unable to load the campus catalog.'
+    return (
+      <Home
+        coverImageUrl=""
+        coverImageAlt=""
+        roundCount={5}
+        roundDurationSeconds={ROUND_DURATION_SECONDS}
+        onStart={() => {}}
+        loadError={firstIssue}
+        onRetry={() => window.location.reload()}
+      />
+    )
+  }
+
+  const coverAsset = catalog.assets[catalog.homepageCoverAssetId]
+  const expectedRoundCount =
+    catalog.profile === 'release' ? 5 : Math.min(5, catalog.rounds.length)
+
+  if (state.phase === 'home') {
+    return (
+      <Home
+        coverImageUrl={coverAsset?.url ?? ''}
+        coverImageAlt={coverAsset?.alt ?? 'UC Davis campus'}
+        roundCount={expectedRoundCount}
+        roundDurationSeconds={ROUND_DURATION_SECONDS}
+        onStart={handleStart}
+      />
+    )
+  }
+
+  if (state.phase === 'recap') {
+    const totalScore = computeTotalScore(state.results)
+    const maxScore = state.roundOrder.length * 1000
+    return (
+      <Recap
+        results={state.results}
+        totalScore={totalScore}
+        maxScore={maxScore}
+        credits={credits}
+        onReplay={handleReplay}
+      />
+    )
+  }
+
+  const remainingSeconds =
+    state.phase === 'guessing'
+      ? computeRemainingSeconds(state.deadlineMs, nowMs)
+      : null
+
+  const activeAssetCredit =
+    currentRound && state.phase === 'revealed'
+      ? (catalog.assets[
+          currentRound.kind === 'photo'
+            ? currentRound.assetId
+            : currentRound.fallbackAssetId
+        ]?.credit ?? null)
+      : null
+
+  const canSubmit =
+    state.phase === 'guessing' &&
+    state.guessPoint !== null &&
+    state.error === null
+
+  const isLastRound = state.currentIndex + 1 >= state.roundOrder.length
+
+  // Sanity guard in dev/runtime: keep start point resolved only on reveal.
+  const revealResult =
+    state.phase === 'revealed' && currentResult ? currentResult : null
+  if (currentRound && state.phase === 'revealed') {
+    void getRoundStartPoint(currentRound)
+  }
+
+  return (
+    <main className="app-shell" aria-label="AggieGuessr round">
+      <div
+        className="game-stage"
+        data-phase={state.phase}
+        data-expanded={mapExpanded ? 'true' : 'false'}
+      >
+        <div className="scene-layer">
+          {currentRound && (
+            <SceneViewer
+              round={currentRound}
+              assets={catalog.assets}
+              roundToken={state.roundToken}
+              phase={state.phase}
+              resetSignal={resetSignal}
+              onReady={handleSceneReady}
+              onError={handleResourceError}
+              onStatusChange={setSceneStatus}
+            />
+          )}
+        </div>
+
+        <div className="scene-scrim scene-scrim--top" aria-hidden="true" />
+        <div className="scene-scrim scene-scrim--bottom" aria-hidden="true" />
+
+        <section
+          className="map-dock"
+          data-expanded={mapExpanded ? 'true' : 'false'}
+          data-phase={state.phase}
+          aria-label={mapExpanded ? 'Expanded campus map' : 'Campus map'}
+        >
+          <div className="map-dock__frame">
+            <CampusMap
+              bounds={catalog.bounds}
+              phase={state.phase}
+              roundToken={state.roundToken}
+              expanded={mapExpanded}
+              onToggleExpanded={handleToggleMapExpanded}
+              guessPoint={state.guessPoint}
+              revealResult={revealResult}
+              onPinChange={handlePinChange}
+              onPinRejected={handlePinRejected}
+              onReady={handleMapReady}
+              onError={handleResourceError}
+              expandButtonRef={expandButtonRef}
+            />
+          </div>
+        </section>
+
+        <GameHud
+          roundNumber={state.currentIndex + 1}
+          totalRounds={state.roundOrder.length}
+          remainingSeconds={remainingSeconds}
+          isWarning={isWarningTime(remainingSeconds)}
+          isCritical={isCriticalTime(remainingSeconds)}
+          phase={state.phase}
+          isWalk={currentRound?.kind === 'walk'}
+          isFallback={sceneStatus.isFallback}
+          canResetScene={sceneStatus.canReset}
+          hasPin={state.guessPoint !== null}
+          mapExpanded={mapExpanded}
+          canSubmit={canSubmit}
+          fallbackMessage={sceneStatus.fallbackMessage}
+          stepError={sceneStatus.stepError}
+          pinFeedback={pinFeedback}
+          error={state.error}
+          onSubmit={handleSubmit}
+          onResetView={handleResetView}
+          onToggleMapExpanded={() => handleToggleMapExpanded()}
+          onRetry={handleRetry}
+          expandButtonRef={expandButtonRef}
+        />
+
+        {state.phase === 'revealed' && currentResult && (
+          <RevealPanel
+            result={currentResult}
+            isLastRound={isLastRound}
+            onAdvance={handleAdvance}
+            assetCredit={activeAssetCredit}
+          />
+        )}
+      </div>
+    </main>
+  )
+}

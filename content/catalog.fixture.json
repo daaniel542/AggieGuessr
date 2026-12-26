@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "profile": "fixture",
   "revision": "fixture-m1-2026-12-26",
-  "mapRevision": "osm-davis-pending",
+  "mapRevision": "osm-2026-12-26",
   "bounds": {
     "south": 38.526,
     "west": -121.772,
@@ -29,7 +29,7 @@
     },
     "asset-fixture-01": {
       "id": "asset-fixture-01",
-      "url": "/media/fixture/mrak-lake-spafford.jpg",
+      "url": "/media/fixture/round-01.jpg",
       "kind": "photo",
       "width": 1440,
       "height": 1084,

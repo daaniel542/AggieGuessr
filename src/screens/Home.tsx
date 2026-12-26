@@ -22,19 +22,15 @@ function formatRulesLine(
   return `${roundPart} · ${durationPart}${eachSuffix} · Pin where you started.`
 }
 
-/**
- * Accepts Partial<HomeProps> temporarily so unmodified src/main.tsx (<Home />)
- * continues to type-check. Full HomeProps are assignable without changes.
- */
 export function Home({
-  coverImageUrl = '',
-  coverImageAlt = 'UC Davis campus view',
-  roundCount = 5,
-  roundDurationSeconds = 120,
-  onStart = () => {},
+  coverImageUrl,
+  coverImageAlt,
+  roundCount,
+  roundDurationSeconds,
+  onStart,
   loadError = null,
   onRetry,
-}: Partial<HomeProps> = {}) {
+}: HomeProps) {
   const rulesLine = formatRulesLine(roundCount, roundDurationSeconds)
   const hasLoadError = Boolean(loadError)
 
