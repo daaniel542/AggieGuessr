@@ -1,5 +1,3 @@
-<img src="assets/icon.svg" width="64" height="64" alt="">
-
 # AggieGuessr
 
 A solo, desktop-first web game about locating the starting viewpoint of a photo or a short 360° walk on the UC Davis campus.
