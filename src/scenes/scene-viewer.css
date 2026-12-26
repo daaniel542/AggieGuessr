@@ -289,6 +289,16 @@
   white-space: nowrap;
 }
 
+.scene-control-hint {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 6px;
+  color: rgba(248, 250, 252, 0.9);
+  font-size: 0.8rem;
+  font-weight: 500;
+  line-height: 1.2;
+}
+
 .scene-zoom-readout {
   min-width: 38px;
   text-align: center;

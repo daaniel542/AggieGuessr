@@ -1434,6 +1434,7 @@ summary:focus-visible,
 
   .map-dock[data-phase='revealed'] {
     bottom: var(--hud-edge);
+    height: var(--map-compact-height);
   }
 
   .game-hud[data-phase='revealed'] .game-hud__expand-btn {
@@ -1446,6 +1447,14 @@ summary:focus-visible,
     bottom: var(--hud-edge);
     width: min(23rem, calc(100vw - var(--map-compact-width) - 3 * var(--hud-edge)));
     max-height: calc(100svh - 5rem);
+  }
+}
+
+/* Keep reveal panel clear of bottom-left SceneViewer toolbar on medium-narrow widths */
+@media (max-width: 980px) and (min-width: 641px) {
+  .game-stage:not([data-expanded='true']) .reveal-panel {
+    bottom: calc(var(--hud-edge) + 3.25rem);
+    max-height: calc(100svh - 8.5rem);
   }
 }
 
@@ -1538,7 +1547,7 @@ summary:focus-visible,
   }
 
   .game-hud[data-phase='revealed']:not([data-expanded='true']) .game-hud__expand-btn {
-    top: calc(var(--hud-edge) + 3.5rem + var(--space-2));
+    top: calc(var(--hud-edge) + 3.5rem + clamp(8.5rem, 30svh, 11.25rem) + var(--space-2));
     bottom: auto;
   }
 }

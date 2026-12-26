@@ -166,6 +166,13 @@ function PhotoViewerSession({
     containerSizeRef.current = containerSize
   }, [zoom, pan, naturalSize, containerSize])
 
+  // Clear any in-flight drag state when view resets or entering reveal.
+  useEffect(() => {
+    if (phase === 'revealed' || resetSignal > 0) {
+      dragRef.current = null
+    }
+  }, [phase, resetSignal])
+
   const clearLoadTimeout = useCallback(() => {
     if (timeoutRef.current !== null) {
       window.clearTimeout(timeoutRef.current)

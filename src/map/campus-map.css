@@ -13,9 +13,20 @@
 }
 
 .campus-map:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+.campus-map:focus-visible::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 480;
+  border-radius: inherit;
+  pointer-events: none;
   box-shadow:
-    0 0 0 3px #2563eb,
-    0 12px 32px rgba(8, 22, 42, 0.34);
+    inset 0 0 0 3px #0b57d0,
+    inset 0 0 0 5px rgba(255, 255, 255, 0.92);
 }
 
 .campus-map--expanded {

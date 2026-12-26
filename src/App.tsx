@@ -349,6 +349,15 @@ export function App() {
   const revealResult =
     state.phase === 'revealed' && currentResult ? currentResult : null
 
+  const revealLiveAnnouncement = revealResult
+    ? revealResult.reason === 'timeout_no_pin' ||
+      revealResult.distanceMeters === null
+      ? `Round ${revealResult.roundNumber} complete. Time is up. No guess submitted. 0 of 1,000 points. Started at ${revealResult.label}.`
+      : revealResult.reason === 'timeout_with_pin'
+        ? `Round ${revealResult.roundNumber} complete. Time is up. Submitted last pin. ${revealResult.distanceMeters.toLocaleString('en-US')} meters away. ${revealResult.points.toLocaleString('en-US')} of 1,000 points. Started at ${revealResult.label}.`
+        : `Round ${revealResult.roundNumber} complete. ${revealResult.distanceMeters.toLocaleString('en-US')} meters away. ${revealResult.points.toLocaleString('en-US')} of 1,000 points. Started at ${revealResult.label}.`
+    : ''
+
   return (
     <main className="app-shell" aria-label="AggieGuessr round">
       <div
@@ -356,6 +365,9 @@ export function App() {
         data-phase={state.phase}
         data-expanded={mapExpanded ? 'true' : 'false'}
       >
+        <div className="sr-only" aria-live="polite" aria-atomic="true">
+          {revealLiveAnnouncement}
+        </div>
         <div className="scene-layer">
           {currentRound && (
             <SceneViewer

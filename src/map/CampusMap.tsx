@@ -950,15 +950,25 @@ export function CampusMap({
         }).addTo(revealGroup)
 
         const fitBounds = L.latLngBounds([guessLatLng, startLatLng])
-        map.fitBounds(
-          fitBounds,
-          expandedRef.current
+        const mapSize = map.getSize()
+        const expandedRevealPadding: L.FitBoundsOptions =
+          mapSize.x > 760
             ? {
                 paddingTopLeft: [72, 110],
                 paddingBottomRight: [410, 88],
                 maxZoom: REVEAL_MAX_ZOOM,
                 animate: false,
               }
+            : {
+                paddingTopLeft: [36, 96],
+                paddingBottomRight: [36, Math.min(280, Math.round(mapSize.y * 0.48))],
+                maxZoom: REVEAL_MAX_ZOOM,
+                animate: false,
+              }
+        map.fitBounds(
+          fitBounds,
+          expandedRef.current
+            ? expandedRevealPadding
             : {
                 paddingTopLeft: [56, 48],
                 paddingBottomRight: [40, 44],

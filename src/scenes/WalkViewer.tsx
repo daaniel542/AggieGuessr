@@ -809,6 +809,11 @@ function WalkViewerSession({
       >
         <div className="scene-controls-group">
           <span className="scene-control-badge">360° view</span>
+          {phase === 'guessing' && outgoingLinks.length > 0 ? (
+            <span className="scene-control-hint">
+              Explore nearby. Guess your starting spot.
+            </span>
+          ) : null}
           <button
             type="button"
             className="scene-control-btn"

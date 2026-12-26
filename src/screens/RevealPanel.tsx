@@ -25,20 +25,11 @@ export function RevealPanel({
       ? numberFormatter.format(result.distanceMeters)
       : null
 
-  const liveAnnouncement = isTimeoutNoPin
-    ? `Round ${result.roundNumber} complete. Time is up. No guess submitted. 0 of 1,000 points. Started at ${result.label}.`
-    : isTimeoutWithPin
-      ? `Round ${result.roundNumber} complete. Time is up. Submitted last pin. ${formattedDistance} meters away. ${formattedPoints} of 1,000 points. Started at ${result.label}.`
-      : `Round ${result.roundNumber} complete. ${formattedDistance} meters away. ${formattedPoints} of 1,000 points. Started at ${result.label}.`
-
   return (
     <section
       className="reveal-panel surface-light"
       aria-label="Round result"
     >
-      <p key={result.roundId} className="sr-only" aria-live="polite" aria-atomic="true">
-        {liveAnnouncement}
-      </p>
       <div className="reveal-panel__header">
         {isTimeoutNoPin ? (
           <span className="reveal-panel__badge reveal-panel__badge--critical">
