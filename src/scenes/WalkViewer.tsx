@@ -194,6 +194,7 @@ function WalkViewerSession({
   const isSteppingRef = useRef(false)
   const currentNodeIdRef = useRef(round.startNodeId)
   const prevPhaseRef = useRef<Phase>(phase)
+  const phaseRef = useRef<Phase>(phase)
   const lastResetSignalRef = useRef(resetSignal)
 
   const [fallback, setFallback] = useState(false)
@@ -221,6 +222,7 @@ function WalkViewerSession({
     nodesByIdRef.current = nodesById
     assetsRef.current = assets
     roundRef.current = round
+    phaseRef.current = phase
   })
 
   useEffect(() => {
@@ -308,7 +310,8 @@ function WalkViewerSession({
         !viewer ||
         isFallbackRef.current ||
         !isInitialLoadedRef.current ||
-        isSteppingRef.current
+        isSteppingRef.current ||
+        phaseRef.current === 'revealed'
       ) {
         return
       }
@@ -816,7 +819,7 @@ function WalkViewerSession({
           </button>
         </div>
 
-        {outgoingLinks.length > 0 ? (
+        {outgoingLinks.length > 0 && phase !== 'revealed' ? (
           <div
             className="scene-controls-group"
             role="group"

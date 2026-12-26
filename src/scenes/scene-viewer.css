@@ -198,12 +198,12 @@
   }
 }
 
-/* Bottom-left frosted Campus Compass controls (stacked cleanly above HUD reset control) */
+/* Bottom-left frosted Campus Compass controls */
 .scene-controls {
   position: absolute;
-  bottom: 68px;
-  left: 20px;
-  z-index: 20;
+  bottom: var(--hud-edge, 20px);
+  left: var(--hud-edge, 20px);
+  z-index: 25;
   display: flex;
   flex-wrap: wrap;
   align-items: center;

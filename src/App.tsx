@@ -9,7 +9,6 @@ import {
 import {
   LOAD_TIMEOUT_MS,
   ROUND_DURATION_SECONDS,
-  getRoundStartPoint,
   type AppError,
   type CreditEntry,
   type Point,
@@ -64,6 +63,9 @@ export function App() {
   )
 
   const [nowMs, setNowMs] = useState(() => Date.now())
+  const [frozenRemainingSeconds, setFrozenRemainingSeconds] = useState<
+    number | null
+  >(null)
   const [mapExpanded, setMapExpanded] = useState(false)
   const [resetSignal, setResetSignal] = useState(0)
   const [sceneStatus, setSceneStatus] = useState<SceneStatus>(DEFAULT_SCENE_STATUS)
@@ -112,7 +114,7 @@ export function App() {
       document.removeEventListener('visibilitychange', handleVisibilityChange)
   }, [])
 
-  // Guard hanging initial loads with a 12-second recoverable error.
+  // Guard hanging initial loads with headroom above WalkViewer's own fallback timer.
   useEffect(() => {
     if (state.phase !== 'loading') return
     const activeToken = state.roundToken
@@ -128,13 +130,14 @@ export function App() {
           retryable: true,
         },
       })
-    }, LOAD_TIMEOUT_MS)
+    }, LOAD_TIMEOUT_MS + 4_000)
     return () => window.clearTimeout(timeoutId)
   }, [state.phase, state.roundToken])
 
   const resetRoundUiState = useCallback(() => {
     setPinFeedback(null)
     setSceneStatus(DEFAULT_SCENE_STATUS)
+    setFrozenRemainingSeconds(null)
   }, [])
 
   const handleStart = useCallback(() => {
@@ -198,15 +201,18 @@ export function App() {
   const handleSubmit = useCallback(() => {
     const now = Date.now()
     setNowMs(now)
+    setFrozenRemainingSeconds(computeRemainingSeconds(state.deadlineMs, now))
     rawDispatch({ type: 'SUBMIT_GUESS', roundToken: state.roundToken, now })
-  }, [state.roundToken])
+  }, [state.deadlineMs, state.roundToken])
 
   const handleRetry = useCallback(() => {
     const now = Date.now()
     setNowMs(now)
-    resetRoundUiState()
+    if (state.deadlineMs === null) {
+      resetRoundUiState()
+    }
     rawDispatch({ type: 'RETRY_ROUND', roundToken: state.roundToken, now })
-  }, [resetRoundUiState, state.roundToken])
+  }, [resetRoundUiState, state.deadlineMs, state.roundToken])
 
   const handleAdvance = useCallback(() => {
     const now = Date.now()
@@ -236,16 +242,20 @@ export function App() {
     for (const result of state.results) {
       const round = roundsById[result.roundId]
       if (!round) continue
-      const assetId =
-        round.kind === 'photo' ? round.assetId : round.fallbackAssetId
-      const asset = catalog.assets[assetId]
-      if (asset && !seen.has(asset.id)) {
-        seen.add(asset.id)
-        entries.push({
-          id: asset.id,
-          label: `${round.label} (Round ${result.roundNumber})`,
-          credit: asset.credit,
-        })
+      const assetIds =
+        round.kind === 'photo'
+          ? [round.assetId]
+          : [round.fallbackAssetId, ...round.nodes.map((n) => n.sphereAssetId)]
+      for (const assetId of assetIds) {
+        const asset = catalog.assets[assetId]
+        if (asset && !seen.has(asset.id)) {
+          seen.add(asset.id)
+          entries.push({
+            id: asset.id,
+            label: `${round.label} (Round ${result.roundNumber})`,
+            credit: asset.credit,
+          })
+        }
       }
     }
     const coverAsset = catalog.assets[catalog.homepageCoverAssetId]
@@ -306,10 +316,19 @@ export function App() {
     )
   }
 
-  const remainingSeconds =
+  const liveRemainingSeconds =
     state.phase === 'guessing'
       ? computeRemainingSeconds(state.deadlineMs, nowMs)
       : null
+
+  const remainingSeconds =
+    state.phase === 'guessing'
+      ? liveRemainingSeconds
+      : state.phase === 'revealed'
+        ? currentResult && currentResult.reason !== 'manual'
+          ? 0
+          : frozenRemainingSeconds
+        : null
 
   const activeAssetCredit =
     currentRound && state.phase === 'revealed'
@@ -327,12 +346,8 @@ export function App() {
 
   const isLastRound = state.currentIndex + 1 >= state.roundOrder.length
 
-  // Sanity guard in dev/runtime: keep start point resolved only on reveal.
   const revealResult =
     state.phase === 'revealed' && currentResult ? currentResult : null
-  if (currentRound && state.phase === 'revealed') {
-    void getRoundStartPoint(currentRound)
-  }
 
   return (
     <main className="app-shell" aria-label="AggieGuessr round">
@@ -354,10 +369,9 @@ export function App() {
               onStatusChange={setSceneStatus}
             />
           )}
+          <div className="scene-scrim scene-scrim--top" aria-hidden="true" />
+          <div className="scene-scrim scene-scrim--bottom" aria-hidden="true" />
         </div>
-
-        <div className="scene-scrim scene-scrim--top" aria-hidden="true" />
-        <div className="scene-scrim scene-scrim--bottom" aria-hidden="true" />
 
         <section
           className="map-dock"

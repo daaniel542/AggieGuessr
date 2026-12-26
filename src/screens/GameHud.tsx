@@ -37,9 +37,7 @@ export function GameHud({
   isWarning,
   isCritical,
   phase,
-  isWalk,
   isFallback,
-  canResetScene,
   hasPin,
   mapExpanded,
   canSubmit,
@@ -48,7 +46,6 @@ export function GameHud({
   pinFeedback,
   error,
   onSubmit,
-  onResetView,
   onToggleMapExpanded,
   onRetry,
   expandButtonRef,
@@ -314,101 +311,39 @@ export function GameHud({
         )}
       </button>
 
-      {/* Bottom-left quiet frosted scene controls */}
-      {!mapExpanded ? (
+      {/* Bottom-left step error banner (SceneViewer owns zoom, Reset view, Back to start & step buttons) */}
+      {!mapExpanded && stepError ? (
         <div
           className="game-hud__scene-controls"
           role="group"
-          aria-label="Scene controls"
+          aria-label="Scene status"
         >
-          {stepError ? (
-            <div
-              className="notice-banner notice-banner--warning surface-light game-hud__step-error"
-              role="status"
-            >
-              <svg
-                width="16"
-                height="16"
-                viewBox="0 0 20 20"
-                fill="none"
-                aria-hidden="true"
-              >
-                <path
-                  d="M10 3L18 17H2L10 3Z"
-                  stroke="currentColor"
-                  strokeWidth="1.75"
-                  strokeLinejoin="round"
-                />
-                <path
-                  d="M10 8V11.5M10 14.25H10.01"
-                  stroke="currentColor"
-                  strokeWidth="1.75"
-                  strokeLinecap="round"
-                />
-              </svg>
-              <span>{stepError}</span>
-            </div>
-          ) : null}
-
-          {isWalk && !isFallback && isGuessing ? (
-            <div className="scene-hint-chip">
-              <span className="scene-hint-chip__badge">360° view</span>
-              <span>Explore nearby. Guess your starting spot.</span>
-            </div>
-          ) : null}
-
-          <button
-            type="button"
-            className="btn-hud game-hud__reset-btn"
-            onClick={onResetView}
-            disabled={!canResetScene || isLoading}
+          <div
+            className="notice-banner notice-banner--warning surface-light game-hud__step-error"
+            role="status"
           >
-            {isWalk && !isFallback ? (
-              <>
-                <svg
-                  width="18"
-                  height="18"
-                  viewBox="0 0 20 20"
-                  fill="none"
-                  aria-hidden="true"
-                >
-                  <path
-                    d="M4 10H16M4 10L8 6M4 10L8 14"
-                    stroke="currentColor"
-                    strokeWidth="1.75"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                </svg>
-                <span>Back to start</span>
-              </>
-            ) : (
-              <>
-                <svg
-                  width="18"
-                  height="18"
-                  viewBox="0 0 20 20"
-                  fill="none"
-                  aria-hidden="true"
-                >
-                  <circle
-                    cx="10"
-                    cy="10"
-                    r="5.5"
-                    stroke="currentColor"
-                    strokeWidth="1.75"
-                  />
-                  <path
-                    d="M10 2V4.5M10 15.5V18M2 10H4.5M15.5 10H18"
-                    stroke="currentColor"
-                    strokeWidth="1.75"
-                    strokeLinecap="round"
-                  />
-                </svg>
-                <span>Reset view</span>
-              </>
-            )}
-          </button>
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 20 20"
+              fill="none"
+              aria-hidden="true"
+            >
+              <path
+                d="M10 3L18 17H2L10 3Z"
+                stroke="currentColor"
+                strokeWidth="1.75"
+                strokeLinejoin="round"
+              />
+              <path
+                d="M10 8V11.5M10 14.25H10.01"
+                stroke="currentColor"
+                strokeWidth="1.75"
+                strokeLinecap="round"
+              />
+            </svg>
+            <span>{stepError}</span>
+          </div>
         </div>
       ) : null}
 

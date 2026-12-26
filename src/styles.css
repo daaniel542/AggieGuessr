@@ -333,11 +333,16 @@ summary:focus-visible,
   background: var(--color-navy-950);
 }
 
+.game-stage[data-expanded='true'] .scene-controls,
+.game-stage[data-phase='revealed'] .scene-hotspot {
+  display: none;
+}
+
 .scene-scrim {
   position: absolute;
   left: 0;
   right: 0;
-  z-index: var(--z-scene-scrim);
+  z-index: 10;
   pointer-events: none;
 }
 
@@ -502,7 +507,8 @@ summary:focus-visible,
 }
 
 .map-dock[data-phase='revealed'] {
-  bottom: calc(var(--hud-edge) + 16.5rem);
+  bottom: calc(var(--hud-edge) + 21rem);
+  height: min(var(--map-compact-height), calc(100svh - 26.5rem));
 }
 
 .map-dock[data-expanded='true'] {
@@ -796,11 +802,11 @@ summary:focus-visible,
   line-height: 1.1;
 }
 
-/* Bottom-left scene controls */
+/* Bottom-left step error banner (stacked above SceneViewer toolbar) */
 .game-hud__scene-controls {
   position: fixed;
   left: var(--hud-edge);
-  bottom: var(--hud-edge);
+  bottom: calc(var(--hud-edge) + 3.25rem);
   z-index: var(--z-hud);
   display: flex;
   flex-direction: column;
@@ -921,7 +927,7 @@ summary:focus-visible,
 }
 
 .game-stage:not([data-expanded='true']) .reveal-panel {
-  max-height: 15.75rem;
+  max-height: min(20rem, calc(100svh - 14rem));
 }
 
 .game-stage[data-expanded='true'] .reveal-panel {

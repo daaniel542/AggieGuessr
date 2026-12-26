@@ -21,10 +21,10 @@ export const BoundsSchema = z
   })
 
 export const CreditSchema = z.object({
-  sourceUrl: z.url(),
+  sourceUrl: z.url({ protocol: /^https?$/ }),
   creator: z.string().min(1),
   license: z.string().min(1),
-  licenseUrl: z.url().optional(),
+  licenseUrl: z.url({ protocol: /^https?$/ }).optional(),
   edits: z.string().min(1),
   verifiedAt: z.string().min(1),
 })

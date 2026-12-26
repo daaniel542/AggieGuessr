@@ -412,7 +412,9 @@ export function CampusMap({
 
   const geojsonLoadedRef = useRef(false)
   const geojsonFailedRef = useRef(false)
-  const loadingRef = useRef(false)
+  const activeLoadIdRef = useRef<number | null>(null)
+  const loadSeqRef = useRef(0)
+  const canvasRendererRef = useRef<L.Canvas | null>(null)
   const readyTokenRef = useRef<number | null>(null)
   const fittedTokenRef = useRef<number | null>(null)
   const prevExpandedRef = useRef(expanded)
@@ -556,10 +558,21 @@ export function CampusMap({
 
   const loadGeoJson = useCallback(
     async (signal: AbortSignal) => {
-      if (loadingRef.current || geojsonLoadedRef.current) return
-      loadingRef.current = true
+      if (activeLoadIdRef.current !== null || geojsonLoadedRef.current) return
+      const loadId = (loadSeqRef.current += 1)
+      activeLoadIdRef.current = loadId
       geojsonFailedRef.current = false
       setIsLoading(true)
+
+      signal.addEventListener(
+        'abort',
+        () => {
+          if (activeLoadIdRef.current === loadId) {
+            activeLoadIdRef.current = null
+          }
+        },
+        { once: true },
+      )
 
       try {
         const res = await fetch(GEOJSON_URL, { signal })
@@ -576,7 +589,9 @@ export function CampusMap({
         const group = baseLayerGroupRef.current
         group.clearLayers()
 
-        const renderer = L.canvas({ padding: 0.5 })
+        const renderer =
+          canvasRendererRef.current ?? L.canvas({ padding: 0.5 })
+        canvasRendererRef.current = renderer
         const roadCasings: L.Layer[] = []
         const mainLayers: L.Layer[] = []
 
@@ -636,7 +651,9 @@ export function CampusMap({
           retryable: true,
         })
       } finally {
-        loadingRef.current = false
+        if (activeLoadIdRef.current === loadId) {
+          activeLoadIdRef.current = null
+        }
       }
     },
     [fitCampusBounds, renderLabels],
@@ -648,9 +665,11 @@ export function CampusMap({
     if (!el) return
 
     const initialBounds = toLeafletBounds(boundsRef.current)
+    const renderer = L.canvas({ padding: 0.5 })
+    canvasRendererRef.current = renderer
     const map = L.map(el, {
       preferCanvas: true,
-      renderer: L.canvas({ padding: 0.5 }),
+      renderer,
       zoomControl: true,
       attributionControl: false,
       minZoom: DEFAULT_MIN_ZOOM,
@@ -725,6 +744,7 @@ export function CampusMap({
       baseLayerGroupRef.current = null
       revealLayerGroupRef.current = null
       guessMarkerRef.current = null
+      canvasRendererRef.current = null
     }
   }, [attemptPlacePin, loadGeoJson, renderLabels])
 
@@ -746,7 +766,7 @@ export function CampusMap({
     if (geojsonLoadedRef.current && readyTokenRef.current !== roundToken) {
       readyTokenRef.current = roundToken
       onReadyRef.current(roundToken)
-    } else if (geojsonFailedRef.current && !loadingRef.current) {
+    } else if (geojsonFailedRef.current && activeLoadIdRef.current === null) {
       const controller = new AbortController()
       void loadGeoJson(controller.signal)
       return () => controller.abort()
@@ -789,21 +809,36 @@ export function CampusMap({
 
     const map = mapRef.current
     if (!map) return
-    const center = map.getCenter()
-    const zoom = map.getZoom()
+    const initialCenter = map.getCenter()
+    const initialZoom = map.getZoom()
+    let userMoved = false
+
+    const handleUserMove = () => {
+      userMoved = true
+    }
+    map.once('movestart', handleUserMove)
+    map.once('zoomstart', handleUserMove)
 
     const raf1 = window.requestAnimationFrame(() => {
+      const targetCenter = userMoved ? map.getCenter() : initialCenter
+      const targetZoom = userMoved ? map.getZoom() : initialZoom
       map.invalidateSize({ animate: false })
-      map.setView(center, zoom, { animate: false })
+      map.setView(targetCenter, targetZoom, { animate: false })
       renderLabels()
     })
     const timer = window.setTimeout(() => {
+      const currentCenter = map.getCenter()
+      const currentZoom = map.getZoom()
       map.invalidateSize({ animate: false })
-      map.setView(center, zoom, { animate: false })
+      if (!userMoved) {
+        map.setView(currentCenter, currentZoom, { animate: false })
+      }
       renderLabels()
     }, 180)
 
     return () => {
+      map.off('movestart', handleUserMove)
+      map.off('zoomstart', handleUserMove)
       window.cancelAnimationFrame(raf1)
       window.clearTimeout(timer)
     }
@@ -907,11 +942,21 @@ export function CampusMap({
         }).addTo(revealGroup)
 
         const fitBounds = L.latLngBounds([guessLatLng, startLatLng])
-        map.fitBounds(fitBounds, {
-          padding: expandedRef.current ? [72, 72] : [44, 44],
-          maxZoom: REVEAL_MAX_ZOOM,
-          animate,
-        })
+        map.fitBounds(
+          fitBounds,
+          expandedRef.current
+            ? {
+                paddingTopLeft: [72, 110],
+                paddingBottomRight: [410, 88],
+                maxZoom: REVEAL_MAX_ZOOM,
+                animate,
+              }
+            : {
+                padding: [44, 44],
+                maxZoom: REVEAL_MAX_ZOOM,
+                animate,
+              },
+        )
       }
     } else {
       L.marker(startLatLng, {
