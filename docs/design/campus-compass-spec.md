@@ -612,3 +612,9 @@ The concept image ([campus-compass.png](../concepts/campus-compass.png)) is **il
 6. **External credit links:** Always include `target="_blank" rel="noopener noreferrer"` on `credit.sourceUrl` and `credit.licenseUrl`.
 7. **Overlay click passthrough:** Set `pointer-events: none` on the root HUD wrapper and `pointer-events: auto` on individual HUD cards/buttons so scene dragging and zooming work everywhere outside UI chrome.
 8. **Zero external fonts or CDN assets:** Use `--font-sans` system stack so `npm run build` ships a fully self-contained static bundle.
+
+---
+
+## 8. Open Design Follow-Ups
+
+- **Redesign Landing Page (`Home`) and Results Page (`Recap`)** *(deferred — flagged during M1 testing on 2026-12-26)*: Both screens currently feel too generic / "AI slop" visually. Plan a dedicated design pass to give them stronger character, typography, and layout tailored to UC Davis and AggieGuessr while keeping the existing contracts (`HomeProps`, `RecapProps`), accessibility, and zero-external-asset constraints.
