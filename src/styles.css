@@ -982,6 +982,16 @@ summary:focus-visible,
   font-display: swap;
 }
 
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: .42em;
+  font-weight: 950;
+  letter-spacing: -.045em;
+  line-height: 1;
+}
+.brand svg { width: 1.65em; }
+
 .cow-action {
   display: inline-flex;
   position: relative;

@@ -194,7 +194,7 @@ test.describe('M1 AggieGuessr browser QA suite', () => {
     const naturalWidth = await coverImg.evaluate((el: HTMLImageElement) => el.naturalWidth)
     expect(naturalWidth, 'homepage cover image should load').toBeGreaterThan(0)
 
-    await expect(page.locator('.home-header')).not.toContainText('AggieGuessr')
+    await expect(page.locator('.home-header')).toContainText('AggieGuessr')
     await expect(page.getByRole('heading', { name: 'How well do you know Davis?' })).toBeVisible()
     await page.getByRole('button', { name: 'How to play' }).click()
     await expect(page.getByRole('dialog')).toBeVisible()
@@ -232,6 +232,7 @@ test.describe('M1 AggieGuessr browser QA suite', () => {
 
     await waitForRoundReady(page)
     await expect(page.locator('.game-stage')).toHaveCount(1)
+    await expect(page.locator('.brand')).toHaveCount(0)
     await expect(page.locator('.timer-pill__round')).toHaveCount(1)
     await expect(page.locator('.timer-pill__round')).toHaveText('Round 1 of 1')
     await expect(page.locator('.home-screen')).toHaveCount(0)
@@ -511,6 +512,7 @@ test.describe('M1 AggieGuessr browser QA suite', () => {
 
     await seeResultsBtn.click()
     await expect(page.locator('.recap-screen')).toBeVisible()
+    await expect(page.locator('.brand')).toHaveCount(0)
 
     const formattedDist = new Intl.NumberFormat('en-US').format(distanceM)
     const formattedPts = new Intl.NumberFormat('en-US').format(points)
@@ -601,6 +603,7 @@ test.describe('M1 AggieGuessr browser QA suite', () => {
     await page.getByRole('button', { name: 'Submit guess' }).click()
     await page.getByRole('button', { name: 'See results' }).click()
     await expect(page.locator('.recap-screen')).toBeVisible()
+    await expect(page.locator('.brand')).toHaveCount(0)
 
     await page.getByRole('button', { name: 'Play again' }).click()
     await waitForRoundReady(page)
@@ -646,6 +649,7 @@ test.describe('M1 AggieGuessr browser QA suite', () => {
 
     await page.getByRole('button', { name: 'See results' }).click()
     await expect(page.locator('.recap-screen')).toBeVisible()
+    await expect(page.locator('.brand')).toHaveCount(0)
     const row = page.locator('.recap-table tbody tr').first()
     await expect(row).toContainText('No guess')
     await expect(row).not.toContainText(/\d+\s*m\b/)

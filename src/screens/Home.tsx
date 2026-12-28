@@ -1,5 +1,6 @@
 import type { HomeProps } from '../contracts'
 import { useRef } from 'react'
+import { Brand } from './Brand'
 import { PhotoInfo } from './PhotoInfo'
 
 function formatRulesLine(
@@ -47,6 +48,7 @@ export function Home({
         />
       ) : null}
       <header className="home-header">
+        <Brand />
         <button type="button" onClick={() => help.current?.showModal()}>How to play</button>
       </header>
       <dialog
