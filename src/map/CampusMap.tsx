@@ -713,10 +713,9 @@ export function CampusMap({
     const recap = phaseRef.current === 'recap'
     const root = el.closest('main')
     const panel = root?.querySelector(recap ? '.recap-panel' : '.reveal-panel')?.getBoundingClientRect()
-    const story = root?.querySelector('.recap-story')?.getBoundingClientRect()
     const desktopRecap = recap && window.innerWidth > 760
     const coveredRight = desktopRecap && panel ? Math.max(0, frame.right - panel.left) : 0
-    const bottomPanel = desktopRecap ? story : recap ? undefined : panel
+    const bottomPanel = recap ? undefined : panel
     const coveredBottom = expanded && bottomPanel ? Math.max(0, frame.bottom - bottomPanel.top) : 0
     el.parentElement?.style.setProperty('--result-tray', `${recap ? 0 : coveredBottom}px`)
 

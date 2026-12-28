@@ -56,34 +56,6 @@ export function Recap({
         )}
       </div>
 
-      <aside className="recap-story" aria-label="Selected location">
-        {photo && (
-          <button
-            className="recap-thumbnail"
-            type="button"
-            key={photo.id}
-            aria-label={`Enlarge ${selected.label}`}
-            aria-haspopup="dialog"
-            onClick={() => preview.current?.showModal()}
-          >
-            <img
-              src={photo.url}
-              alt={photo.alt}
-              onError={(event) => { event.currentTarget.parentElement!.hidden = true }}
-            />
-          </button>
-        )}
-        <div>
-          <h2>{selected.label}</h2>
-          {selected.revealNote && <p>{selected.revealNote}</p>}
-        </div>
-        {photo && (
-          <PhotoInfo
-            credit={photo.credit}
-            panoramas={credits.filter((entry) => entry.roundId === selected.roundId && entry.id !== photo.id)}
-          />
-        )}
-      </aside>
       {photo && (
         <dialog className="recap-preview" ref={preview} aria-label={selected.label}>
           <form method="dialog"><button aria-label="Close">×</button></form>
@@ -141,6 +113,35 @@ export function Recap({
               ))}
             </tbody>
           </table>
+        </section>
+
+        <section className="recap-story" aria-label="Selected location">
+          {photo && (
+            <button
+              className="recap-thumbnail"
+              type="button"
+              key={photo.id}
+              aria-label={`Enlarge ${selected.label}`}
+              aria-haspopup="dialog"
+              onClick={() => preview.current?.showModal()}
+            >
+              <img
+                src={photo.url}
+                alt={photo.alt}
+                onError={(event) => { event.currentTarget.parentElement!.hidden = true }}
+              />
+            </button>
+          )}
+          <div className="recap-story__copy">
+            <h2>{selected.label}</h2>
+            {selected.revealNote && <p>{selected.revealNote}</p>}
+          </div>
+          {photo && (
+            <PhotoInfo
+              credit={photo.credit}
+              panoramas={credits.filter((entry) => entry.roundId === selected.roundId && entry.id !== photo.id)}
+            />
+          )}
         </section>
 
         <div className="recap-actions">

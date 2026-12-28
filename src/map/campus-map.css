@@ -397,6 +397,35 @@
   .campus-map__crosshair {
     transition: none;
   }
+
+  .campus-map__marker--start .campus-map__marker-shape::after {
+    animation: none;
+    display: none;
+  }
+}
+
+@keyframes reveal-pin-pulse {
+  0% {
+    transform: translate(-50%, -50%) scale(0.7);
+    opacity: 0.85;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(2.4);
+    opacity: 0;
+  }
+}
+
+.campus-map--revealed .campus-map__marker--start .campus-map__marker-shape::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  border: 2.5px solid #ffd12c;
+  animation: reveal-pin-pulse 1.3s ease-out 2;
+  pointer-events: none;
 }
 
 .campus-map--recap .leaflet-top.leaflet-left {

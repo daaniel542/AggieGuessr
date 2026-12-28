@@ -565,6 +565,12 @@ test.describe('M1 AggieGuessr browser QA suite', () => {
     await expect(page.locator('.campus-map')).toHaveClass(/campus-map--expanded/)
     await expect(page.getByRole('button', { name: 'See results' })).toBeFocused()
 
+    // Capture peak confetti burst, then wait for count-up animation to finish
+    await page.waitForTimeout(280)
+    await expect(page.locator('.reveal-confetti')).toBeVisible()
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'qa-reveal-confetti-1440x900.png') })
+    await page.waitForTimeout(420)
+
     const leadText = (await page.locator('.reveal-panel__lead').textContent()) ?? ''
     const [distancePart, pointsPart] = leadText.split('·')
     const distanceM = parseNumber(distancePart)
@@ -572,7 +578,6 @@ test.describe('M1 AggieGuessr browser QA suite', () => {
     expect(distanceM, 'pin on Mrak Hall / Lake Spafford should be close (< 250 m)').toBeLessThan(250)
     expect(points, 'pin near Mrak Hall / Lake Spafford should score > 750 points').toBeGreaterThan(750)
 
-    await page.waitForTimeout(450)
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'qa-reveal-expanded-1440x900.png') })
     guards.assertClean()
   })
