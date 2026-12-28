@@ -19,16 +19,12 @@ for (const [width, height] of [[1440, 900], [1024, 600], [390, 844]]) {
     await expect(page.locator('.game-stage')).toHaveAttribute('data-phase', 'guessing')
     await page.locator('.campus-map__canvas').click()
     await button('Submit guess').click()
+    await capture('reveal', 'See results')
     await button('See results').click()
     await expect(button('Play again')).toBeVisible()
     await capture('recap', 'Play again')
-    const overflow = await page.getByRole('main').evaluate(main =>
-      Array.from(main.querySelectorAll('*'))
-        .filter(el => el.clientWidth && el.scrollWidth > el.clientWidth + 1)
-        .map(el => [el.className, el.scrollWidth - el.clientWidth]),
-    )
-    // Record existing internal scrolling separately from page overflow.
-    if (overflow.length) console.log(width, 'Recap overflow in pixels', overflow)
+    const table = page.getByRole('table', { name: 'Round results' })
+    expect(await table.evaluate(el => el.scrollWidth - el.parentElement!.clientWidth)).toBeLessThanOrEqual(1)
     await expect(page.getByText('Credits & attributions', { exact: true })).toBeVisible()
   })
 }

@@ -1,5 +1,6 @@
 import type { HomeProps } from '../contracts'
-import { CompassMark } from './CompassMark'
+import { useRef } from 'react'
+import { Brand } from './Brand'
 
 function formatRulesLine(
   roundCount: number,
@@ -19,18 +20,20 @@ function formatRulesLine(
   }
 
   const eachSuffix = roundCount > 1 ? ' each' : ''
-  return `${roundPart} · ${durationPart}${eachSuffix} · Pin where you started.`
+  return `${roundPart} · ${durationPart}${eachSuffix}`
 }
 
 export function Home({
   coverImageUrl,
   coverImageAlt,
+  coverCredit,
   roundCount,
   roundDurationSeconds,
   onStart,
   loadError = null,
   onRetry,
 }: HomeProps) {
+  const help = useRef<HTMLDialogElement>(null)
   const rulesLine = formatRulesLine(roundCount, roundDurationSeconds)
   const hasLoadError = Boolean(loadError)
 
@@ -43,44 +46,23 @@ export function Home({
           alt={coverImageAlt}
         />
       ) : null}
-      <div className="home-screen__scrim" aria-hidden="true" />
-
+      <header className="home-header">
+        <Brand />
+        <button type="button" onClick={() => help.current?.showModal()}>How to play</button>
+      </header>
+      <dialog className="home-help" aria-labelledby="help-title" ref={help}>
+        <h2 id="help-title">How to play</h2>
+        <p>Look around the scene. In a 360° walk, remember where you started.</p>
+        <p>Click the campus map to drop a pin at the starting spot. You can move it until you submit. When time runs out, your last pin counts.</p>
+        <p>Get within 20 meters for 1,000 points. A round without a pin scores zero.</p>
+        <form method="dialog"><button className="btn-primary">Got it</button></form>
+      </dialog>
       <div className="home-screen__content">
-        <div className="home-screen__brand">
-          <CompassMark size={36} className="home-screen__mark" />
-          <span className="home-screen__wordmark">AggieGuessr</span>
-        </div>
-
-        <h1 className="home-screen__title">AggieGuessr</h1>
-        <p className="home-screen__tagline">How well do you know UC Davis?</p>
-        <p className="home-screen__rules">{rulesLine}</p>
-
-        <div className="home-screen__actions">
-          <button
-            type="button"
-            className="btn-primary home-screen__cta"
-            onClick={onStart}
-            disabled={hasLoadError}
-          >
-            <span>Start game</span>
-            <svg
-              width="20"
-              height="20"
-              viewBox="0 0 20 20"
-              fill="none"
-              aria-hidden="true"
-            >
-              <path
-                d="M4.5 10H15.5M15.5 10L11 5.5M15.5 10L11 14.5"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-          </button>
-        </div>
-
+        <h1>How well do you<br /> know Davis?</h1>
+        <p>{rulesLine}</p>
+        <button type="button" className="cow-action home-screen__cta" onClick={onStart} disabled={hasLoadError}>
+          Start game
+        </button>
         {hasLoadError ? (
           <div
             className="home-screen__error surface-light"
@@ -123,6 +105,11 @@ export function Home({
           </div>
         ) : null}
       </div>
+      {coverCredit && (
+        <a className="home-credit" href={coverCredit.sourceUrl} target="_blank" rel="noopener noreferrer">
+          Photo by {coverCredit.creator}
+        </a>
+      )}
     </main>
   )
 }

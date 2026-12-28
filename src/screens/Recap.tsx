@@ -1,119 +1,133 @@
-import type { RecapProps } from '../contracts'
-import { CompassMark } from './CompassMark'
+import { useEffect, useRef, useState } from 'react'
+import type { RecapProps, RoundResult } from '../contracts'
+import { CampusMap } from '../map'
+import { Brand } from './Brand'
+import './recap.css'
 
 const numberFormatter = new Intl.NumberFormat('en-US')
 
+function describeDistance(result: RoundResult) {
+  return result.distanceMeters === null
+    ? 'No guess'
+    : `${numberFormatter.format(result.distanceMeters)} m`
+}
+
 export function Recap({
+  bounds,
+  photosByRound,
   results,
   totalScore,
   maxScore,
   credits,
   onReplay,
 }: RecapProps) {
-  const formattedTotal = numberFormatter.format(totalScore)
-  const formattedMax = numberFormatter.format(maxScore)
-  const roundCountText =
-    results.length === 1
-      ? '1 round completed'
-      : `${results.length} rounds completed`
+  const [selectedIndex, setSelectedIndex] = useState(0)
+  const [mapFailed, setMapFailed] = useState(false)
+  const titleRef = useRef<HTMLHeadingElement>(null)
+  const selected = results[selectedIndex]
+  const photo = photosByRound[selected.roundId]
+
+  useEffect(() => {
+    titleRef.current?.focus({ preventScroll: true })
+  }, [])
 
   return (
     <main className="recap-screen" aria-label="Final results">
-      <div className="recap-screen__inner">
-        <header className="recap-header">
-          <div className="recap-header__brand">
-            <CompassMark size={28} className="recap-header__mark" />
-            <span className="recap-header__wordmark">AggieGuessr</span>
+      <div className="recap-header__brand"><Brand /></div>
+      <div className="recap-map">
+        {mapFailed ? (
+          <div role="alert" className="recap-map__error">
+            Unable to load the campus map.
+            <button type="button" onClick={() => setMapFailed(false)}>Retry map</button>
           </div>
-          <p className="recap-header__eyebrow">Run complete</p>
-        </header>
+        ) : (
+          <CampusMap
+            phase="recap"
+            bounds={bounds}
+            expanded
+            roundToken={0}
+            revealResult={selected}
+            guessPoint={null}
+            onToggleExpanded={() => {}}
+            onPinChange={() => {}}
+            onReady={() => {}}
+            onError={() => setMapFailed(true)}
+          />
+        )}
+      </div>
 
+      <aside className="recap-story" aria-label="Selected location">
+        {photo && (
+          <img
+            key={photo.id}
+            src={photo.url}
+            alt={photo.alt}
+            onError={(event) => { event.currentTarget.hidden = true }}
+          />
+        )}
+        <div>
+          <h2>{selected.label}</h2>
+          {selected.revealNote && <p>{selected.revealNote}</p>}
+          {photo && <p><em>Photo by {photo.credit.creator}</em></p>}
+        </div>
+      </aside>
+
+      <div className="recap-panel">
         <section className="recap-score" aria-label="Total score">
-          <p className="recap-score__label">Total score</p>
-          <h1 className="recap-score__value">
-            {formattedTotal}{' '}
-            <span className="recap-score__max">/ {formattedMax}</span>
+          <h1 ref={titleRef} tabIndex={-1}>
+            Final score
+            <span className="recap-score__value">
+              {numberFormatter.format(totalScore)}{' '}
+              <span className="recap-score__max">/ {numberFormatter.format(maxScore)} pts</span>
+            </span>
           </h1>
-          <p className="recap-score__subtitle">{roundCountText}</p>
+          <div className="recap-score__track" aria-hidden="true">
+            <div style={{ width: `${100 * totalScore / maxScore}%` }} />
+          </div>
         </section>
 
-        <div className="recap-card surface-light">
-          <div className="recap-table-wrap">
-            <table className="recap-table" aria-label="Round results">
-              <thead>
-                <tr>
-                  <th scope="col">Round</th>
-                  <th scope="col">Starting place</th>
-                  <th scope="col">Distance</th>
-                  <th scope="col" className="recap-table__num">
-                    Points
+        <section className="recap-review" aria-label="Review a round">
+          <h2>{results.length > 1 ? 'Review a round' : 'Round result'}</h2>
+          <p className="sr-only" role="status">
+            Round {selected.roundNumber}, {selected.label}, {describeDistance(selected)},
+            {' '}{numberFormatter.format(selected.points)} points.
+          </p>
+          <table className="recap-table" aria-label="Round results">
+            <thead className="sr-only">
+              <tr>
+                <th scope="col">Round</th>
+                <th scope="col">Starting place</th>
+                <th scope="col">Distance</th>
+                <th scope="col">Points</th>
+              </tr>
+            </thead>
+            <tbody>
+              {results.map((result, index) => (
+                <tr key={result.roundId} data-selected={index === selectedIndex}>
+                  <td>{result.roundNumber}</td>
+                  <th scope="row">
+                    <button
+                      type="button"
+                      aria-pressed={index === selectedIndex}
+                      onClick={() => setSelectedIndex(index)}
+                    >
+                      {result.label}
+                    </button>
+                    {result.kind === 'walk' && <small>360° walk</small>}
+                    {result.reason === 'timeout_with_pin' && <small>(time’s up)</small>}
                   </th>
+                  <td>{describeDistance(result)}</td>
+                  <td>{numberFormatter.format(result.points)} pts</td>
                 </tr>
-              </thead>
-              <tbody>
-                {results.map((result) => {
-                  const isNoGuess =
-                    result.distanceMeters === null ||
-                    result.reason === 'timeout_no_pin'
-                  const isTimeoutWithPin =
-                    result.reason === 'timeout_with_pin' && !isNoGuess
-
-                  return (
-                    <tr key={result.roundId}>
-                      <td className="recap-table__round">
-                        {result.roundNumber}
-                      </td>
-                      <td>
-                        <div className="recap-table__place">
-                          <span className="recap-table__place-name">
-                            {result.label}
-                          </span>
-                          <span className="recap-table__tag">
-                            {result.kind === 'walk' ? '360° walk' : 'Photo'}
-                          </span>
-                        </div>
-                      </td>
-                      <td className="recap-table__distance">
-                        {isNoGuess ? (
-                          <span className="recap-table__no-guess">No guess</span>
-                        ) : (
-                          <>
-                            <span>
-                              {numberFormatter.format(result.distanceMeters!)} m
-                            </span>
-                            {isTimeoutWithPin ? (
-                              <span className="recap-table__timeout-note">
-                                (time’s up)
-                              </span>
-                            ) : null}
-                          </>
-                        )}
-                      </td>
-                      <td className="recap-table__num recap-table__points">
-                        {numberFormatter.format(result.points)} pts
-                      </td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-              <tfoot>
-                <tr>
-                  <th scope="row" colSpan={3}>
-                    Total
-                  </th>
-                  <td className="recap-table__num recap-table__total">
-                    {formattedTotal} / {formattedMax}
-                  </td>
-                </tr>
-              </tfoot>
-            </table>
-          </div>
-        </div>
+              ))}
+            </tbody>
+          </table>
+        </section>
 
         <div className="recap-actions">
           <button
             type="button"
-            className="btn-primary recap-actions__replay"
+            className="cow-action recap-actions__replay"
             onClick={onReplay}
           >
             Play again
@@ -124,7 +138,7 @@ export function Recap({
           className="recap-credits-section"
           aria-label="Photo and map credits"
         >
-          <details className="recap-credits" open>
+          <details className="recap-credits">
             <summary className="recap-credits__summary">
               Credits &amp; attributions
             </summary>

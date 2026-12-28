@@ -194,8 +194,12 @@ test.describe('M1 AggieGuessr browser QA suite', () => {
     const naturalWidth = await coverImg.evaluate((el: HTMLImageElement) => el.naturalWidth)
     expect(naturalWidth, 'homepage cover image should load').toBeGreaterThan(0)
 
-    await expect(page.getByRole('heading', { level: 1, name: 'AggieGuessr' })).toBeVisible()
-    await expect(page.getByText('How well do you know UC Davis?')).toBeVisible()
+    await expect(page.getByText('AggieGuessr')).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'How well do you know Davis?' })).toBeVisible()
+    await page.getByRole('button', { name: 'How to play' }).click()
+    await expect(page.getByRole('dialog')).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('dialog')).toBeHidden()
     await expect(page.getByText(/1 round · 2 minutes/)).toBeVisible()
     await expect(page.getByRole('button', { name: 'Start game' })).toBeVisible()
 
@@ -475,7 +479,7 @@ test.describe('M1 AggieGuessr browser QA suite', () => {
     // Clicking map during reveal does not alter result or add extra guess markers
     await expect(page.locator('.campus-map__marker--you')).toHaveCount(1)
     await expect(page.locator('.campus-map__marker--start')).toHaveCount(1)
-    await clickMapOffset(page, 0.85, 0.85)
+    await page.locator('.campus-map__canvas').click({ position: { x: 600, y: 240 } })
     await expect(page.locator('.campus-map__marker--you')).toHaveCount(1)
     await expect(revealPanel.locator('.reveal-panel__lead')).toHaveText(leadText)
 
@@ -499,9 +503,8 @@ test.describe('M1 AggieGuessr browser QA suite', () => {
     await expect(row).toContainText('Mrak Hall across Lake Spafford')
     await expect(row).toContainText(`${formattedDist} m`)
     await expect(row).toContainText(`${formattedPts} pts`)
-    await expect(page.locator('.recap-table tfoot')).toContainText(
-      `${formattedPts} / 1,000`,
-    )
+    await expect(row.getByRole('button')).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.locator('.recap-map .campus-map__marker--you')).toHaveCount(1)
     await expect(page.locator('.recap-score__value')).toContainText(
       `${formattedPts} / 1,000`,
     )
@@ -626,7 +629,7 @@ test.describe('M1 AggieGuessr browser QA suite', () => {
     await expect(row).toContainText('No guess')
     await expect(row).not.toContainText(/\d+\s*m\b/)
     await expect(row).toContainText('0 pts')
-    await expect(page.locator('.recap-table tfoot')).toContainText('0 / 1,000')
+    await expect(page.locator('.recap-map .campus-map__marker--start')).toHaveCount(1)
     await expect(page.locator('.recap-score__value')).toContainText('0 / 1,000')
 
     guards.assertClean()

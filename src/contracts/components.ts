@@ -19,7 +19,7 @@ export interface CampusMapProps {
   readonly expanded: boolean
   readonly onToggleExpanded: (expanded: boolean) => void
   readonly guessPoint: Point | null
-  /** Must be null until phase === 'revealed'. */
+  /** Completed round only. Must be null outside revealed and recap. */
   readonly revealResult: RoundResult | null
   readonly onPinChange: (point: Point) => void
   readonly onPinRejected?: (message: string) => void
@@ -42,6 +42,7 @@ export interface SceneViewerProps {
 export interface HomeProps {
   readonly coverImageUrl: string
   readonly coverImageAlt: string
+  readonly coverCredit?: Credit
   readonly roundCount: number
   readonly roundDurationSeconds: number
   readonly onStart: () => void
@@ -77,7 +78,7 @@ export interface RevealPanelProps {
   readonly result: RoundResult
   readonly isLastRound: boolean
   readonly onAdvance: () => void
-  readonly assetCredit?: Credit | null
+  readonly photo?: Asset
 }
 
 export interface CreditEntry {
@@ -87,6 +88,8 @@ export interface CreditEntry {
 }
 
 export interface RecapProps {
+  readonly bounds: Bounds
+  readonly photosByRound: Readonly<Record<string, Asset>>
   readonly results: readonly RoundResult[]
   readonly totalScore: number
   readonly maxScore: number

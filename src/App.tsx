@@ -307,6 +307,7 @@ export function App() {
   if (state.phase === 'home') {
     return (
       <Home
+        coverCredit={coverAsset?.credit}
         coverImageUrl={coverAsset?.url ?? ''}
         coverImageAlt={coverAsset?.alt ?? 'UC Davis campus'}
         roundCount={expectedRoundCount}
@@ -321,6 +322,12 @@ export function App() {
     const maxScore = state.roundOrder.length * 1000
     return (
       <Recap
+        bounds={catalog.bounds}
+        photosByRound={Object.fromEntries(state.results.map(({ roundId }) => {
+          const round = roundsById[roundId]
+          const photoId = round.kind === 'photo' ? round.assetId : round.fallbackAssetId
+          return [roundId, catalog.assets[photoId]]
+        }))}
         results={state.results}
         totalScore={totalScore}
         maxScore={maxScore}
@@ -344,14 +351,14 @@ export function App() {
           : frozenRemainingSeconds
         : null
 
-  const activeAssetCredit =
+  const revealPhoto =
     currentRound && state.phase === 'revealed'
-      ? (catalog.assets[
+      ? catalog.assets[
           currentRound.kind === 'photo'
             ? currentRound.assetId
             : currentRound.fallbackAssetId
-        ]?.credit ?? null)
-      : null
+        ]
+      : undefined
 
   const canSubmit =
     state.phase === 'guessing' &&
@@ -452,7 +459,7 @@ export function App() {
             result={currentResult}
             isLastRound={isLastRound}
             onAdvance={handleAdvance}
-            assetCredit={activeAssetCredit}
+            photo={revealPhoto}
           />
         )}
       </div>

@@ -61,13 +61,13 @@ function parseProfileArg(argv: readonly string[]): BuildProfile | null {
   return null
 }
 
-function resolvePublicMediaPath(url: string): string | null {
-  if (!url.startsWith('/media/')) {
+function resolvePublicMediaPath(url: string, profile: BuildProfile): string | null {
+  if (!url.startsWith(`/media/${profile}/`) || path.posix.normalize(url) !== url) {
     return null
   }
   const relativePath = url.slice(1) // strip leading '/'
   const resolved = path.resolve(PUBLIC_DIR, relativePath)
-  const expectedPrefix = path.join(PUBLIC_DIR, 'media') + path.sep
+  const expectedPrefix = path.join(PUBLIC_DIR, 'media', profile) + path.sep
   if (!resolved.startsWith(expectedPrefix)) {
     return null
   }
@@ -147,11 +147,15 @@ async function main(): Promise<void> {
 
   const fileSizes = new Map<string, number>()
 
+  const invalidPaths = new Set<string>()
   const result = validateCatalogData(rawCatalog, {
     expectedProfile: profile,
     assetExists: (url) => {
-      const localPath = resolvePublicMediaPath(url)
-      if (!localPath) return false
+      const localPath = resolvePublicMediaPath(url, profile)
+      if (!localPath) {
+        invalidPaths.add(url)
+        return false
+      }
       try {
         const stats = fs.statSync(localPath)
         if (!stats.isFile()) return false
@@ -165,6 +169,9 @@ async function main(): Promise<void> {
 
   if (!result.ok) {
     printIssues(result.issues, `Content validation FAILED for profile "${profile}"`)
+    if (invalidPaths.size) {
+      console.error(`Use normalized /media/${profile}/ URLs for: ${[...invalidPaths].join(', ')}`)
+    }
     process.exit(1)
   }
 

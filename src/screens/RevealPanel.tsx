@@ -1,120 +1,34 @@
 import { useEffect, useRef } from 'react'
 import type { RevealPanelProps } from '../contracts'
 
-const numberFormatter = new Intl.NumberFormat('en-US')
-
-export function RevealPanel({
-  result,
-  isLastRound,
-  onAdvance,
-  assetCredit = null,
-}: RevealPanelProps) {
-  const advanceButtonRef = useRef<HTMLButtonElement | null>(null)
-
+export function RevealPanel({ result, isLastRound, onAdvance, photo }: RevealPanelProps) {
+  const advanceButton = useRef<HTMLButtonElement>(null)
   useEffect(() => {
-    advanceButtonRef.current?.focus()
+    advanceButton.current?.focus()
   }, [result.roundId])
 
-  const formattedPoints = numberFormatter.format(result.points)
-  const isTimeoutNoPin =
-    result.reason === 'timeout_no_pin' || result.distanceMeters === null
-  const isTimeoutWithPin =
-    result.reason === 'timeout_with_pin' && result.distanceMeters !== null
-  const formattedDistance =
-    result.distanceMeters !== null
-      ? numberFormatter.format(result.distanceMeters)
-      : null
-
   return (
-    <section
-      className="reveal-panel surface-light"
-      aria-label="Round result"
-    >
-      <div className="reveal-panel__header">
-        {isTimeoutNoPin ? (
-          <span className="reveal-panel__badge reveal-panel__badge--critical">
-            Round {result.roundNumber} · Timed out
-          </span>
-        ) : isTimeoutWithPin ? (
-          <span className="reveal-panel__badge reveal-panel__badge--warning">
-            Time’s up · Submitted last pin
-          </span>
-        ) : (
-          <span className="reveal-panel__eyebrow">
-            Round {result.roundNumber} result
-          </span>
-        )}
+    <section className="reveal-panel" aria-label="Round result">
+      <div className="reveal-place">
+        {photo && <img src={photo.url} alt="" />}
+        <div>
+          <h3>{result.label}</h3>
+          {photo && <a href={photo.credit.sourceUrl} target="_blank" rel="noopener noreferrer">
+            Photo by {photo.credit.creator}
+          </a>}
+        </div>
       </div>
-
-      <h2 className="reveal-panel__lead">
-        {isTimeoutNoPin ? (
-          <>Time’s up · No guess · 0 / 1,000 points</>
-        ) : (
-          <>
-            {formattedDistance} m away · {formattedPoints} / 1,000 points
-          </>
-        )}
-      </h2>
-
-      <div className="reveal-panel__place">
-        <span className="reveal-panel__place-label">Started at</span>
-        <p className="reveal-panel__place-name">{result.label}</p>
+      <div className="reveal-score">
+        {result.reason === 'timeout_with_pin' && <strong>Time’s up · Submitted last pin</strong>}
+        <h2 className="reveal-panel__lead">
+          {result.distanceMeters === null ? 'Time’s up · No guess' :
+            <><b>{result.distanceMeters.toLocaleString('en-US')} m</b> away</>}
+          <span className="sr-only"> · </span>
+          <span className="reveal-points">{result.points.toLocaleString('en-US')} / 1,000 points</span>
+        </h2>
+        <progress value={result.points} max={1000} aria-label="Round score" />
       </div>
-
-      <div className="reveal-panel__legend" aria-label="Map marker legend">
-        {result.guessPoint !== null ? (
-          <span className="reveal-panel__legend-item">
-            <span
-              className="reveal-panel__marker reveal-panel__marker--you"
-              aria-hidden="true"
-            />
-            You
-          </span>
-        ) : null}
-        <span className="reveal-panel__legend-item">
-          <span
-            className="reveal-panel__marker reveal-panel__marker--start"
-            aria-hidden="true"
-          />
-          Start
-        </span>
-      </div>
-
-      {result.revealNote ? (
-        <p className="reveal-panel__note">{result.revealNote}</p>
-      ) : null}
-
-      {assetCredit ? (
-        <p className="reveal-panel__credit">
-          Photo: {assetCredit.creator} ·{' '}
-          {assetCredit.licenseUrl ? (
-            <a
-              href={assetCredit.licenseUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              {assetCredit.license}
-            </a>
-          ) : (
-            assetCredit.license
-          )}{' '}
-          ·{' '}
-          <a
-            href={assetCredit.sourceUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Source
-          </a>
-        </p>
-      ) : null}
-
-      <button
-        ref={advanceButtonRef}
-        type="button"
-        className="btn-primary reveal-panel__advance"
-        onClick={onAdvance}
-      >
+      <button ref={advanceButton} type="button" className="cow-action reveal-panel__advance" onClick={onAdvance}>
         {isLastRound ? 'See results' : 'Next round'}
       </button>
     </section>

@@ -341,6 +341,10 @@ function buildLabelCandidates(collection: MapFeatureCollection): LabelCandidate[
   return candidates
 }
 
+function showsResult(phase: CampusMapProps['phase']) {
+  return phase === 'revealed' || phase === 'recap'
+}
+
 function createPinIcon(variant: 'you' | 'start' | 'combined', label: string): L.DivIcon {
   const safeLabel = label
     .replaceAll('&', '&amp;')
@@ -455,6 +459,34 @@ export function CampusMap({
     const placed: Box[] = []
     const seenNames = new Set<string>()
     const fragment = document.createDocumentFragment()
+
+    // Give result markers and the distance priority over base-map labels.
+    const result = revealResultRef.current
+    if (showsResult(phaseRef.current) && result) {
+      const start = map.latLngToContainerPoint(result.startPoint)
+      placed.push({ left: start.x - 62, right: start.x + 62, top: start.y - 66, bottom: start.y + 16 })
+      if (!result.guessPoint) {
+        map.getContainer().classList.remove('campus-map__canvas--lower-start', 'campus-map__canvas--lower-guess')
+      } else if (result.distanceMeters !== null) {
+        const guess = map.latLngToContainerPoint(result.guessPoint)
+        // Move the badge on the lower marker below its pin to keep the line legible.
+        const canvas = map.getContainer()
+        const stacked = Math.abs(start.x - guess.x) < 180
+        canvas.classList.toggle('campus-map__canvas--lower-start', stacked && start.y > guess.y)
+        canvas.classList.toggle('campus-map__canvas--lower-guess', stacked && start.y <= guess.y)
+        placed.push({ left: guess.x - 48, right: guess.x + 48, top: guess.y - 40, bottom: guess.y + 40 })
+        if (guess.distanceTo(start) >= 110) {
+          const mid = start.add(guess).divideBy(2)
+          const label = document.createElement('span')
+          label.className = 'campus-map__distance'
+          label.textContent = `${result.distanceMeters.toLocaleString('en-US')} m`
+          label.style.left = `${mid.x}px`
+          label.style.top = `${mid.y}px`
+          fragment.appendChild(label)
+          placed.push({ left: mid.x - 38, right: mid.x + 38, top: mid.y - 14, bottom: mid.y + 14 })
+        }
+      }
+    }
 
     // Reserve a small corner box for the attribution bar at the bottom
     const bottomReserve = expandedRef.current ? 26 : 22
@@ -672,56 +704,35 @@ export function CampusMap({
 
   const fitRevealBounds = useCallback((map: L.Map) => {
     const activeReveal = revealResultRef.current
-    if (phaseRef.current !== 'revealed' || activeReveal === null) return
+    if (!showsResult(phaseRef.current) || !activeReveal) return
 
-    const startLatLng = L.latLng(
-      activeReveal.startPoint.lat,
-      activeReveal.startPoint.lng,
-    )
-    const revealedGuess = activeReveal.guessPoint
+    const el = map.getContainer()
+    const frame = el.getBoundingClientRect()
+    if (!frame.width || !frame.height) return
 
-    if (revealedGuess !== null) {
-      const guessLatLng = L.latLng(revealedGuess.lat, revealedGuess.lng)
-      const dist = leafletDistanceMeters(revealedGuess, activeReveal.startPoint)
+    const expanded = expandedRef.current
+    const recap = phaseRef.current === 'recap'
+    const root = el.closest('main')
+    const panel = root?.querySelector(recap ? '.recap-panel' : '.reveal-panel')?.getBoundingClientRect()
+    const story = root?.querySelector('.recap-story')?.getBoundingClientRect()
+    const desktopRecap = recap && window.innerWidth > 760
+    const coveredRight = desktopRecap && panel ? Math.max(0, frame.right - panel.left) : 0
+    const bottomPanel = desktopRecap ? story : recap ? undefined : panel
+    const coveredBottom = expanded && bottomPanel ? Math.max(0, frame.bottom - bottomPanel.top) : 0
+    el.parentElement?.style.setProperty('--result-tray', `${recap ? 0 : coveredBottom}px`)
 
-      if (dist <= COINCIDENT_THRESHOLD_METERS) {
-        map.setView(startLatLng, Math.min(REVEAL_MAX_ZOOM, Math.max(map.getZoom(), 16)), {
-          animate: false,
-        })
-        return
-      }
-
-      const fitBounds = L.latLngBounds([guessLatLng, startLatLng])
-      const mapSize = map.getSize()
-      const expandedRevealPadding: L.FitBoundsOptions =
-        mapSize.x > 760
-          ? {
-              paddingTopLeft: [80, 120],
-              paddingBottomRight: [430, 100],
-              maxZoom: REVEAL_MAX_ZOOM,
-              animate: false,
-            }
-          : {
-              paddingTopLeft: [36, 96],
-              paddingBottomRight: [36, Math.min(280, Math.round(mapSize.y * 0.48))],
-              maxZoom: REVEAL_MAX_ZOOM,
-              animate: false,
-            }
-      map.fitBounds(
-        fitBounds,
-        expandedRef.current
-          ? expandedRevealPadding
-          : {
-              paddingTopLeft: [56, 48],
-              paddingBottomRight: [40, 44],
-              maxZoom: REVEAL_MAX_ZOOM,
-              animate: false,
-            },
-      )
-      return
-    }
-
-    map.setView(startLatLng, Math.min(REVEAL_MAX_ZOOM, 16), { animate: false })
+    const start = L.latLng(activeReveal.startPoint)
+    const guess = activeReveal.guessPoint
+    const pair = guess && leafletDistanceMeters(guess, activeReveal.startPoint) > COINCIDENT_THRESHOLD_METERS
+    const target = L.latLngBounds([start, pair ? L.latLng(guess) : start])
+    const top = expanded && (!recap || desktopRecap) ? 138 : 66
+    const bottom = coveredBottom + 54
+    map.fitBounds(target, {
+      paddingTopLeft: [expanded ? 105 : 65, Math.min(top, frame.height * 0.4)],
+      paddingBottomRight: [coveredRight + 64, Math.min(bottom, frame.height * 0.55)],
+      maxZoom: pair ? REVEAL_MAX_ZOOM : 17,
+      animate: false,
+    })
   }, [])
 
   // Mount single Leaflet map instance once
@@ -837,8 +848,9 @@ export function CampusMap({
   useEffect(() => {
     const map = mapRef.current
     if (!map) return
-    map.setMaxBounds(toLeafletBounds(bounds).pad(0.18))
-  }, [bounds])
+    // A completed result near the campus edge must still fit beside the score panel.
+    map.setMaxBounds(toLeafletBounds(bounds).pad(showsResult(phase) ? 2 : 0.18))
+  }, [bounds, phase])
 
   // Reset viewport per new roundToken (never centers on any answer) & notify ready
   useEffect(() => {
@@ -870,7 +882,10 @@ export function CampusMap({
       const center = map.getCenter()
       const zoom = map.getZoom()
       map.invalidateSize({ animate: false })
-      if (fittedTokenRef.current !== roundTokenRef.current) {
+      if (showsResult(phaseRef.current)) {
+        fitRevealBounds(map)
+        renderLabels()
+      } else if (fittedTokenRef.current !== roundTokenRef.current) {
         fitCampusBounds()
       } else {
         map.setView(center, zoom, { animate: false })
@@ -882,11 +897,15 @@ export function CampusMap({
       invalidatePreservingView()
     })
     observer.observe(wrapper)
+    if (showsResult(phase) && expanded) {
+      const overlays = wrapper.closest('main')?.querySelectorAll('.reveal-panel, .recap-panel, .recap-story')
+      overlays?.forEach((element) => observer.observe(element))
+    }
 
     return () => {
       observer.disconnect()
     }
-  }, [fitCampusBounds, renderLabels])
+  }, [fitCampusBounds, fitRevealBounds, renderLabels, expanded, phase])
 
   useEffect(() => {
     if (prevExpandedRef.current === expanded) return
@@ -911,7 +930,7 @@ export function CampusMap({
       isProgrammatic = true
       try {
         map.invalidateSize({ animate: false })
-        if (phaseRef.current === 'revealed' && expanded && !userMoved) {
+        if (showsResult(phaseRef.current) && !userMoved) {
           fitRevealBounds(map)
         } else if (!isFollowup) {
           const targetCenter = userMoved ? map.getCenter() : initialCenter
@@ -939,7 +958,7 @@ export function CampusMap({
 
   // Escape closes expanded map and restores focus to expandButtonRef
   useEffect(() => {
-    if (!expanded) return
+    if (!expanded || phase === 'recap') return
     const handleKeyDown = (ev: KeyboardEvent) => {
       if (ev.key === 'Escape') {
         ev.preventDefault()
@@ -951,14 +970,14 @@ export function CampusMap({
     }
     document.addEventListener('keydown', handleKeyDown)
     return () => document.removeEventListener('keydown', handleKeyDown)
-  }, [expanded, expandButtonRef])
+  }, [expanded, expandButtonRef, phase])
 
   // Guessing pin marker (hidden during reveal so reveal markers own the display)
   useEffect(() => {
     const map = mapRef.current
     if (!map) return
 
-    const shouldShowGuessPin = phase !== 'revealed' && guessPoint !== null
+    const shouldShowGuessPin = phase === 'guessing' && guessPoint !== null
     if (!shouldShowGuessPin) {
       if (guessMarkerRef.current) {
         guessMarkerRef.current.remove()
@@ -980,7 +999,7 @@ export function CampusMap({
     }
   }, [guessPoint, phase])
 
-  // Anti-spoiler reveal layer: NEVER reads revealResult unless phase === 'revealed'
+  // Only completed rounds may draw an answer.
   useEffect(() => {
     const map = mapRef.current
     const revealGroup = revealLayerGroupRef.current
@@ -988,7 +1007,7 @@ export function CampusMap({
 
     revealGroup.clearLayers()
 
-    if (phase !== 'revealed' || revealResult === null) {
+    if (isLoading || !showsResult(phase) || revealResult === null) {
       return
     }
 
@@ -1016,14 +1035,14 @@ export function CampusMap({
         }).addTo(revealGroup)
 
         L.marker(guessLatLng, {
-          icon: createPinIcon('you', 'You'),
+          icon: createPinIcon('you', 'Your guess'),
           interactive: false,
           keyboard: false,
           zIndexOffset: 700,
         }).addTo(revealGroup)
 
         L.marker(startLatLng, {
-          icon: createPinIcon('start', 'Start'),
+          icon: createPinIcon('start', 'Actual location'),
           interactive: false,
           keyboard: false,
           zIndexOffset: 800,
@@ -1031,7 +1050,7 @@ export function CampusMap({
       }
     } else {
       L.marker(startLatLng, {
-        icon: createPinIcon('start', 'Start'),
+        icon: createPinIcon('start', 'Actual location'),
         interactive: false,
         keyboard: false,
         zIndexOffset: 800,
@@ -1041,7 +1060,7 @@ export function CampusMap({
     map.invalidateSize({ animate: false })
     fitRevealBounds(map)
     renderLabels()
-  }, [phase, revealResult, fitRevealBounds, renderLabels])
+  }, [isLoading, phase, revealResult, fitRevealBounds, renderLabels])
 
   const handleKeyDown = (ev: React.KeyboardEvent<HTMLDivElement>) => {
     const map = mapRef.current
@@ -1099,7 +1118,7 @@ export function CampusMap({
   const wrapperClasses = [
     'campus-map',
     expanded ? 'campus-map--expanded' : 'campus-map--compact',
-    phase === 'guessing' ? 'campus-map--guessing' : '',
+    `campus-map--${phase}`,
     isFocused ? 'campus-map--focused' : '',
   ]
     .filter(Boolean)

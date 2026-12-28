@@ -329,23 +329,23 @@
 }
 
 .campus-map__marker--start .campus-map__marker-shape {
-  width: 18px;
-  height: 18px;
-  border-radius: 3px;
-  background: radial-gradient(circle, #ffcf56 0 28%, #b42318 32%);
-  border: 2.5px solid #ffffff;
-  transform: rotate(45deg);
+  width: 27px;
+  height: 27px;
+  background: radial-gradient(circle, #102451 0 30%, #ffcd08 32%);
+  border: 2px solid #ffffff;
+  border-radius: 50% 50% 50% 2px;
+  transform: rotate(-45deg);
 }
 
 .campus-map__marker--start .campus-map__marker-badge {
-  background: #8f1c13;
+  background: #092542;
 }
 
 .campus-map__marker--combined .campus-map__marker-shape {
   width: 22px;
   height: 22px;
   border-radius: 999px;
-  background: linear-gradient(135deg, #0b57d0 50%, #b42318 50%);
+  background: linear-gradient(135deg, #182d76 50%, #ffcd08 50%);
   border: 3px solid #ffffff;
 }
 
@@ -381,4 +381,65 @@
   .campus-map__crosshair {
     transition: none;
   }
+}
+
+.campus-map--recap .leaflet-top.leaflet-left {
+  top: 76px;
+}
+
+@media (max-width: 760px) {
+  .campus-map--recap .leaflet-top.leaflet-left {
+    top: 0;
+    left: 0;
+  }
+}
+
+.campus-map--expanded:is(.campus-map--recap, .campus-map--revealed) .campus-map__attribution {
+  left: auto;
+  right: 6px;
+  bottom: calc(var(--result-tray, 0px) + 5px);
+  border-radius: 6px;
+  border: none;
+  max-width: calc(100% - 12px);
+  padding: 4px 8px;
+  font-size: clamp(9px, 2.7vw, 11px);
+}
+
+.campus-map__distance {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  padding: 3px 7px;
+  background: #fffdf5;
+  color: #0b203b;
+  font: 750 13px/1.2 system-ui, sans-serif;
+  white-space: nowrap;
+  box-shadow: 0 1px 4px #101f3530;
+  border-radius: 6px;
+}
+
+.campus-map__marker--start {
+  transform: translate(-50%, -115%);
+}
+
+.campus-map:is(.campus-map--recap, .campus-map--revealed) .campus-map__marker-badge {
+  background: #092542;
+  border-radius: 6px;
+  padding: 4px 8px;
+  font-size: 12px;
+}
+
+.campus-map:is(.campus-map--recap, .campus-map--revealed) .campus-map__marker--you .campus-map__marker-shape {
+  width: 22px;
+  height: 22px;
+  background: #182d76;
+}
+
+.campus-map__canvas--lower-start .campus-map__marker--start .campus-map__marker-badge {
+  bottom: auto;
+  top: calc(100% + 10px);
+}
+
+.campus-map:not(.campus-map--guessing) .campus-map__canvas--lower-guess .campus-map__marker--you .campus-map__marker-badge {
+  bottom: auto;
+  top: calc(100% + 4px);
 }

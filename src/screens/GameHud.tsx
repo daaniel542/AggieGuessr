@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { AppError, GameHudProps } from '../contracts'
-import { CompassMark } from './CompassMark'
+import { Brand } from './Brand'
 
 const DEFAULT_FALLBACK_MESSAGE =
   '360° unavailable. You can still guess from this photo.'
@@ -146,8 +146,7 @@ export function GameHud({
       {/* Top status bar */}
       <header className="game-hud__header" aria-label="Game status">
         <div className="game-hud__brand">
-          <CompassMark size={28} className="game-hud__mark" />
-          <span className="game-hud__wordmark">AggieGuessr</span>
+          <Brand />
         </div>
 
         <div className={timerPillClasses}>
