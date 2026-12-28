@@ -457,22 +457,6 @@ summary:focus-visible,
   pointer-events: auto;
 }
 
-.game-hud__brand {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--color-hud-border);
-  border-radius: var(--radius-pill);
-  background: var(--color-hud-surface);
-  color: var(--color-text-on-dark);
-  box-shadow: var(--shadow-hud);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-}
-
-
-
 /* Round + Timer Capsule */
 .timer-pill {
   display: inline-flex;
@@ -858,10 +842,6 @@ summary:focus-visible,
     --dock-prompt-offset: 7.75rem;
   }
 
-  .game-hud__brand {
-    padding: 0.375rem 0.625rem;
-  }
-
 
   .timer-pill {
     padding: 0.375rem 0.75rem;
@@ -949,9 +929,6 @@ summary:focus-visible,
 
 /* ── Very Narrow Viewports (≤ 640px CSS px) ──────────────────────── */
 @media (max-width: 640px) {
-  .game-hud__brand {
-    padding: 0.375rem;
-  }
 
   /* Keep scene controls clear of the bottom-right map dock */
   .game-hud__scene-controls {
@@ -1005,15 +982,6 @@ summary:focus-visible,
   font-display: swap;
 }
 
-.brand {
-  display: inline-flex;
-  align-items: center;
-  gap: .42em;
-  font-weight: 950;
-  letter-spacing: -.045em;
-  line-height: 1;
-}
-.brand svg { width: 1.65em; }
 .cow-action {
   display: inline-flex;
   position: relative;
@@ -1107,15 +1075,6 @@ summary:focus-visible,
   margin: .7em 0 2em;
 }
 .home-screen__cta { padding: .5em .88em; font-size: clamp(1.6rem, 2.95vw, 3.5rem); }
-.home-credit {
-  color: white;
-  justify-self: start;
-  text-decoration: none;
-  text-shadow: 0 1px 4px black;
-  font-size: .85rem;
-  font-weight: 700;
-}
-.home-credit:hover { text-decoration: underline; }
 .home-help {
   width: min(26rem, 92vw);
   padding: 2rem;
@@ -1142,8 +1101,7 @@ summary:focus-visible,
   .home-header { font-size: 1.14rem; }
 }
 
-.game-hud__brand { font-size: 1.18rem; }
-.game-hud[data-phase="revealed"] :is(.game-hud__brand,.timer-pill) {
+.game-hud[data-phase="revealed"] .timer-pill {
   color: #071f3b;
   background: #fffaf0;
   border-radius: .7rem;
@@ -1189,7 +1147,6 @@ summary:focus-visible,
   overflow: auto;
 }
 @media (max-width: 760px) {
-  .game-hud__brand { font-size: 1rem; }
   .game-hud[data-phase="revealed"] .timer-pill__round { font-size: .88rem; }
   .reveal-panel { max-height: 46dvh; overflow: auto; }
 }
