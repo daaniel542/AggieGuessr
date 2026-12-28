@@ -57,7 +57,14 @@ export function Recap({
       </div>
 
       {photo && (
-        <dialog className="recap-preview" ref={preview} aria-label={selected.label}>
+        <dialog
+          className="recap-preview"
+          ref={preview}
+          aria-label={selected.label}
+          onClick={(event) => {
+            if (event.target === event.currentTarget) event.currentTarget.close()
+          }}
+        >
           <form method="dialog"><button aria-label="Close">×</button></form>
           <img src={photo.url} alt={photo.alt} />
         </dialog>

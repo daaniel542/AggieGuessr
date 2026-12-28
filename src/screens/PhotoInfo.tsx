@@ -32,7 +32,14 @@ export function PhotoInfo({ credit, panoramas }: { credit: Credit, panoramas?: C
           <path d="M12 16.5v-6M12 9V7" />
         </svg>
       </button>
-      <dialog className="photo-licenses" ref={dialog} aria-label="Photo information">
+      <dialog
+        className="photo-licenses"
+        ref={dialog}
+        aria-label="Photo information"
+        onClick={(event) => {
+          if (event.target === event.currentTarget) event.currentTarget.close()
+        }}
+      >
         <form method="dialog"><button aria-label="Close">×</button></form>
         <h2>Photo information</h2>
         <License credit={credit} />

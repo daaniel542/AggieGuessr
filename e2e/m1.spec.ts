@@ -200,6 +200,10 @@ test.describe('M1 AggieGuessr browser QA suite', () => {
     await expect(page.getByRole('dialog')).toBeVisible()
     await page.keyboard.press('Escape')
     await expect(page.getByRole('dialog')).toBeHidden()
+    await page.getByRole('button', { name: 'How to play' }).click()
+    await expect(page.getByRole('dialog')).toBeVisible()
+    await page.mouse.click(10, 10)
+    await expect(page.getByRole('dialog')).toBeHidden()
     await expect(page.getByText(/1 round · 2 minutes/)).toBeVisible()
     await expect(page.getByRole('button', { name: 'Start game' })).toBeVisible()
 

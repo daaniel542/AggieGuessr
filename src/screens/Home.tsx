@@ -49,7 +49,14 @@ export function Home({
       <header className="home-header">
         <button type="button" onClick={() => help.current?.showModal()}>How to play</button>
       </header>
-      <dialog className="home-help" aria-labelledby="help-title" ref={help}>
+      <dialog
+        className="home-help"
+        aria-labelledby="help-title"
+        ref={help}
+        onClick={(event) => {
+          if (event.target === event.currentTarget) event.currentTarget.close()
+        }}
+      >
         <h2 id="help-title">How to play</h2>
         <p>Look around the scene. In a 360° walk, remember where you started.</p>
         <p>Click the campus map to drop a pin at the starting spot. You can move it until you submit. When time runs out, your last pin counts.</p>
