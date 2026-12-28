@@ -896,7 +896,7 @@ export function CampusMap({
     })
     observer.observe(wrapper)
     if (showsResult(phase) && expanded) {
-      const overlays = wrapper.closest('main')?.querySelectorAll('.reveal-panel, .recap-panel, .recap-story')
+      const overlays = wrapper.closest('main')?.querySelectorAll('.reveal-panel, .recap-panel')
       overlays?.forEach((element) => observer.observe(element))
     }
 

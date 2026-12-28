@@ -39,7 +39,7 @@ function useAnimatedPoints(targetPoints: number, roundId: string): number {
   return prefersReducedMotion() || targetPoints <= 0 ? targetPoints : displayed
 }
 
-export function RevealPanel({ result, isLastRound, onAdvance, photo }: RevealPanelProps) {
+function RevealPanelSession({ result, isLastRound, onAdvance, photo }: RevealPanelProps) {
   const advanceButton = useRef<HTMLButtonElement>(null)
   const animatedPoints = useAnimatedPoints(result.points, result.roundId)
 
@@ -54,7 +54,15 @@ export function RevealPanel({ result, isLastRound, onAdvance, photo }: RevealPan
       )}
       <section className="reveal-panel" aria-label="Round result">
         <div className="reveal-place">
-          {photo && <img src={photo.url} alt="" />}
+          {photo && (
+            <img
+              src={photo.url}
+              alt=""
+              onError={(event) => {
+                event.currentTarget.hidden = true
+              }}
+            />
+          )}
           <h3>{result.label}</h3>
         </div>
         <div className="reveal-score">
@@ -75,4 +83,8 @@ export function RevealPanel({ result, isLastRound, onAdvance, photo }: RevealPan
       </section>
     </>
   )
+}
+
+export function RevealPanel(props: RevealPanelProps) {
+  return <RevealPanelSession key={props.result.roundId} {...props} />
 }

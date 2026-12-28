@@ -328,6 +328,7 @@
 }
 
 .campus-map__marker--start .campus-map__marker-shape {
+  position: relative;
   width: 27px;
   height: 27px;
   background: radial-gradient(circle, #102451 0 30%, #ffcd08 32%);
