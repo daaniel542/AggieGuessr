@@ -423,11 +423,10 @@ export function CampusMap({
   const canvasRendererRef = useRef<L.Canvas | null>(null)
   const readyTokenRef = useRef<number | null>(null)
   const fittedTokenRef = useRef<number | null>(null)
-  const prevExpandedRef = useRef(expanded)
+  const autoZoomRef = useRef<{ compact: number; expanded: number } | null>(null)
   const draggingRef = useRef(false)
 
   const [isLoading, setIsLoading] = useState(true)
-  const [isFocused, setIsFocused] = useState(false)
 
   useLayoutEffect(() => {
     boundsRef.current = bounds
@@ -728,7 +727,7 @@ export function CampusMap({
     const top = expanded && (!recap || desktopRecap) ? 138 : 66
     const bottom = coveredBottom + 54
     map.fitBounds(target, {
-      paddingTopLeft: [expanded ? 105 : 65, Math.min(top, frame.height * 0.4)],
+      paddingTopLeft: [expanded ? 105 : 88, Math.min(top, frame.height * 0.4)],
       paddingBottomRight: [coveredRight + 64, Math.min(bottom, frame.height * 0.55)],
       maxZoom: pair ? REVEAL_MAX_ZOOM : 17,
       animate: false,
@@ -871,7 +870,7 @@ export function CampusMap({
     return undefined
   }, [fitCampusBounds, loadGeoJson, roundToken])
 
-  // ResizeObserver + expanded toggle preserving exact center & zoom
+  // Refit results around overlays and retain the guessing view as layout settles.
   useEffect(() => {
     const wrapper = wrapperRef.current
     if (!wrapper) return
@@ -907,54 +906,33 @@ export function CampusMap({
     }
   }, [fitCampusBounds, fitRevealBounds, renderLabels, expanded, phase])
 
-  useEffect(() => {
-    if (prevExpandedRef.current === expanded) return
-    prevExpandedRef.current = expanded
-
+  // Fit the larger canvas before paint. Keep a closer player-selected zoom,
+  // and undo only the automatic increase when returning to the compact map.
+  useLayoutEffect(() => {
     const map = mapRef.current
-    if (!map) return
-    const initialCenter = map.getCenter()
-    const initialZoom = map.getZoom()
-    let userMoved = false
-    let isProgrammatic = false
-
-    const handleUserMove = () => {
-      if (!isProgrammatic) {
-        userMoved = true
+    if (!map || phase !== 'guessing') {
+      autoZoomRef.current = null
+      return
+    }
+    const center = map.getCenter()
+    const zoom = map.getZoom()
+    map.invalidateSize({ animate: false })
+    if (expanded) {
+      const campus = toLeafletBounds(boundsRef.current)
+      const fitted = map.getBoundsZoom(campus, false, L.point(40, 40))
+      if (zoom < fitted) {
+        autoZoomRef.current = { compact: zoom, expanded: fitted }
+        map.setView(campus.getCenter(), fitted, { animate: false })
       }
-    }
-    map.on('movestart', handleUserMove)
-    map.on('zoomstart', handleUserMove)
-
-    const applyView = (isFollowup: boolean) => {
-      isProgrammatic = true
-      try {
-        map.invalidateSize({ animate: false })
-        if (showsResult(phaseRef.current) && !userMoved) {
-          fitRevealBounds(map)
-        } else if (!isFollowup) {
-          const targetCenter = userMoved ? map.getCenter() : initialCenter
-          const targetZoom = userMoved ? map.getZoom() : initialZoom
-          map.setView(targetCenter, targetZoom, { animate: false })
-        } else if (!userMoved) {
-          map.setView(map.getCenter(), map.getZoom(), { animate: false })
-        }
-        renderLabels()
-      } finally {
-        isProgrammatic = false
+    } else {
+      const previous = autoZoomRef.current
+      if (previous && zoom === previous.expanded) {
+        map.setView(center, previous.compact, { animate: false })
       }
+      autoZoomRef.current = null
     }
-
-    const raf1 = window.requestAnimationFrame(() => applyView(false))
-    const timer = window.setTimeout(() => applyView(true), 180)
-
-    return () => {
-      map.off('movestart', handleUserMove)
-      map.off('zoomstart', handleUserMove)
-      window.cancelAnimationFrame(raf1)
-      window.clearTimeout(timer)
-    }
-  }, [expanded, fitRevealBounds, renderLabels])
+    renderLabels()
+  }, [expanded, phase, renderLabels])
 
   // Escape closes expanded map and restores focus to expandButtonRef
   useEffect(() => {
@@ -1119,7 +1097,6 @@ export function CampusMap({
     'campus-map',
     expanded ? 'campus-map--expanded' : 'campus-map--compact',
     `campus-map--${phase}`,
-    isFocused ? 'campus-map--focused' : '',
   ]
     .filter(Boolean)
     .join(' ')
@@ -1132,12 +1109,6 @@ export function CampusMap({
       aria-label="UC Davis campus map"
       tabIndex={0}
       onKeyDown={handleKeyDown}
-      onFocus={() => setIsFocused(true)}
-      onBlur={(ev) => {
-        if (!wrapperRef.current?.contains(ev.relatedTarget)) {
-          setIsFocused(false)
-        }
-      }}
     >
       <div ref={mapElRef} className="campus-map__canvas" />
 
@@ -1170,9 +1141,8 @@ export function CampusMap({
             target="_blank"
             rel="noopener noreferrer"
           >
-            OpenStreetMap
-          </a>{' '}
-          contributors (ODbL) · Local vector basemap
+            OpenStreetMap contributors
+          </a>
         </span>
       </div>
     </div>

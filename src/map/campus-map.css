@@ -175,8 +175,7 @@
   transition: opacity 140ms ease;
 }
 
-.campus-map:focus-visible .campus-map__crosshair,
-.campus-map--guessing.campus-map--focused .campus-map__crosshair {
+.campus-map:focus-visible .campus-map__crosshair {
   opacity: 1;
 }
 
@@ -353,12 +352,29 @@
   background: #0f172a;
 }
 
-.campus-map--guessing .campus-map__canvas .leaflet-container {
+.campus-map--guessing .campus-map__marker--you {
+  transform: translate(-50%, -100%);
+}
+
+.campus-map--guessing .campus-map__marker--you .campus-map__marker-shape {
+  width: 25px;
+  height: 41px;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  background: url('leaflet/dist/images/marker-icon-2x.png') center / contain no-repeat;
+  filter: drop-shadow(0 2px 2px #09254255);
+}
+
+.campus-map--guessing .campus-map__marker-badge {
+  display: none;
+}
+
+.campus-map--guessing .campus-map__canvas.leaflet-container {
   cursor: crosshair;
 }
 
-.campus-map--guessing .campus-map__canvas .leaflet-dragging .leaflet-container,
-.campus-map--guessing .campus-map__canvas .leaflet-container.leaflet-dragging {
+.leaflet-dragging .campus-map--guessing .campus-map__canvas.leaflet-container {
   cursor: grabbing;
 }
 

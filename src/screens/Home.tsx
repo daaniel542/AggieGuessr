@@ -1,6 +1,6 @@
 import type { HomeProps } from '../contracts'
 import { useRef } from 'react'
-import { Brand } from './Brand'
+import { PhotoInfo } from './PhotoInfo'
 
 function formatRulesLine(
   roundCount: number,
@@ -47,7 +47,6 @@ export function Home({
         />
       ) : null}
       <header className="home-header">
-        <Brand />
         <button type="button" onClick={() => help.current?.showModal()}>How to play</button>
       </header>
       <dialog className="home-help" aria-labelledby="help-title" ref={help}>
@@ -105,11 +104,7 @@ export function Home({
           </div>
         ) : null}
       </div>
-      {coverCredit && (
-        <a className="home-credit" href={coverCredit.sourceUrl} target="_blank" rel="noopener noreferrer">
-          Photo by {coverCredit.creator}
-        </a>
-      )}
+      {coverCredit && <PhotoInfo credit={coverCredit} />}
     </main>
   )
 }

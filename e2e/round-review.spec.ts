@@ -81,7 +81,7 @@ test('review five completed rounds, recover a failed map and replay', async ({ p
       await select.press('Enter')
       await expect(select).toBeFocused()
       await expect(select).toHaveAttribute('aria-pressed', 'true')
-      await expect(page.locator('.recap-story h2')).toHaveText(await select.innerText())
+      await expect(page.locator('.recap-story > div h2')).toHaveText(await select.innerText())
       await expect(page.locator('.campus-map__distance')).toHaveText(await row.locator('td').nth(1).innerText())
       await expect(page.locator('.campus-map__marker--start')).toHaveCount(1)
     }

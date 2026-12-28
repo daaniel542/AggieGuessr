@@ -25,6 +25,7 @@ for (const [width, height] of [[1440, 900], [1024, 600], [390, 844]]) {
     await capture('recap', 'Play again')
     const table = page.getByRole('table', { name: 'Round results' })
     expect(await table.evaluate(el => el.scrollWidth - el.parentElement!.clientWidth)).toBeLessThanOrEqual(1)
-    await expect(page.getByText('Credits & attributions', { exact: true })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Photo information' })).toBeVisible()
+    await expect(page.getByText('Credits & attributions', { exact: true })).toHaveCount(0)
   })
 }

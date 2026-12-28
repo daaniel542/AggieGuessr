@@ -82,6 +82,7 @@ export interface RevealPanelProps {
 }
 
 export interface CreditEntry {
+  readonly roundId: string
   readonly id: string
   readonly label: string
   readonly credit: Credit

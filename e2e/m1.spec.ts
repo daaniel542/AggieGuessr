@@ -161,12 +161,12 @@ async function clickMapOffset(
   )
 }
 
-async function getGuessMarkerCenter(page: Page): Promise<{ x: number; y: number }> {
+async function getGuessMarkerTip(page: Page): Promise<{ x: number; y: number }> {
   const shape = page.locator('.campus-map__marker--you .campus-map__marker-shape')
   await expect(shape).toBeVisible()
   const box = await shape.boundingBox()
   expect(box, 'guess marker bounding box').not.toBeNull()
-  return { x: box!.x + box!.width / 2, y: box!.y + box!.height / 2 }
+  return { x: box!.x + box!.width / 2, y: box!.y + box!.height }
 }
 
 function parseNumber(text: string): number {
@@ -194,7 +194,7 @@ test.describe('M1 AggieGuessr browser QA suite', () => {
     const naturalWidth = await coverImg.evaluate((el: HTMLImageElement) => el.naturalWidth)
     expect(naturalWidth, 'homepage cover image should load').toBeGreaterThan(0)
 
-    await expect(page.getByText('AggieGuessr')).toBeVisible()
+    await expect(page.locator('.home-header')).not.toContainText('AggieGuessr')
     await expect(page.getByRole('heading', { name: 'How well do you know Davis?' })).toBeVisible()
     await page.getByRole('button', { name: 'How to play' }).click()
     await expect(page.getByRole('dialog')).toBeVisible()
@@ -259,18 +259,20 @@ test.describe('M1 AggieGuessr browser QA suite', () => {
     const labelCount = await page.locator('.campus-map__labels .campus-map__label').count()
     expect(labelCount, 'GeoJSON labels should render').toBeGreaterThan(0)
 
-    // Compact mode attribution
+    // Compact mode attribution (minimal OSM link)
     const attribution = page.locator('.campus-map__attribution')
     await expect(attribution).toBeVisible()
-    await expect(attribution).toContainText('OpenStreetMap')
-    await expect(attribution).toContainText('ODbL')
+    await expect(attribution).toContainText('OpenStreetMap contributors')
+    await expect(attribution.locator('a')).toHaveAttribute(
+      'href',
+      'https://www.openstreetmap.org/copyright',
+    )
 
     // Expanded mode attribution
     await page.getByRole('button', { name: 'Expand map' }).click()
     await expect(page.locator('.campus-map')).toHaveClass(/campus-map--expanded/)
     await expect(attribution).toBeVisible()
-    await expect(attribution).toContainText('OpenStreetMap')
-    await expect(attribution).toContainText('ODbL')
+    await expect(attribution).toContainText('OpenStreetMap contributors')
 
     // Verify zero tile <img> elements from external hosts
     const tileSrcs = await page
@@ -292,7 +294,7 @@ test.describe('M1 AggieGuessr browser QA suite', () => {
     await page.getByRole('button', { name: 'Start game' }).click()
     await waitForRoundReady(page)
 
-    const submitBtn = page.getByRole('button', { name: 'Submit guess' })
+    const submitBtn = page.getByRole('button', { name: 'Tap the map to place a pin' })
     await expect(submitBtn).toBeDisabled()
     await expect(page.locator('.campus-map__marker--you')).toHaveCount(0)
 
@@ -341,20 +343,21 @@ test.describe('M1 AggieGuessr browser QA suite', () => {
     await page.getByRole('button', { name: 'Start game' }).click()
     await waitForRoundReady(page)
 
-    const submitBtn = page.getByRole('button', { name: 'Submit guess' })
-    await expect(submitBtn).toBeDisabled()
+    const placePinBtn = page.getByRole('button', { name: 'Tap the map to place a pin' })
+    await expect(placePinBtn).toBeDisabled()
 
     await clickMapOffset(page, 0.3, 0.4)
     await expect(page.locator('.campus-map__marker--you')).toHaveCount(1)
+    const submitBtn = page.getByRole('button', { name: 'Submit guess' })
     await expect(submitBtn).toBeEnabled()
     await expect(page.getByText(/Pin placed/)).toBeVisible()
-    const firstPos = await getGuessMarkerCenter(page)
+    const firstPos = await getGuessMarkerTip(page)
 
     // Replace the pin by clicking a distinct spot
     await clickMapOffset(page, 0.72, 0.65)
     await expect(page.locator('.campus-map__marker--you')).toHaveCount(1)
     await expect(submitBtn).toBeEnabled()
-    const secondPos = await getGuessMarkerCenter(page)
+    const secondPos = await getGuessMarkerTip(page)
 
     const movedPx = Math.hypot(secondPos.x - firstPos.x, secondPos.y - firstPos.y)
     expect(movedPx, 'pin should move to the newly clicked position').toBeGreaterThan(40)
@@ -399,8 +402,8 @@ test.describe('M1 AggieGuessr browser QA suite', () => {
     // Wait for ResizeObserver + setTimeout(180) stabilization
     await page.waitForTimeout(300)
 
-    // Pin must still exist and sit at the expanded map center
-    const expandedPin = await getGuessMarkerCenter(page)
+    // Pin tip must still exist and sit at the expanded map center
+    const expandedPin = await getGuessMarkerTip(page)
     expect(Math.abs(expandedPin.x - (mapRect.left + mapRect.width / 2))).toBeLessThan(6)
     expect(Math.abs(expandedPin.y - (mapRect.top + mapRect.height / 2))).toBeLessThan(6)
 
@@ -418,7 +421,7 @@ test.describe('M1 AggieGuessr browser QA suite', () => {
 
     // Pin remains centered in compact map too
     const compactRect = await getVisibleRect(page.locator('.campus-map'), 'compact map')
-    const compactPin = await getGuessMarkerCenter(page)
+    const compactPin = await getGuessMarkerTip(page)
     expect(Math.abs(compactPin.x - (compactRect.left + compactRect.width / 2))).toBeLessThan(6)
     expect(Math.abs(compactPin.y - (compactRect.top + compactRect.height / 2))).toBeLessThan(6)
 
@@ -485,6 +488,15 @@ test.describe('M1 AggieGuessr browser QA suite', () => {
 
     await page.waitForTimeout(450)
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'qa-reveal-1440x900.png') })
+
+    // Verify player can collapse reveal map to inspect the original photo and re-open it
+    await page.getByRole('button', { name: 'View photo' }).click()
+    await expect(page.locator('.map-dock')).toHaveAttribute('data-expanded', 'false')
+    await expect(page.locator('.scene-layer')).not.toHaveAttribute('inert', '')
+    await page.waitForTimeout(200)
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'qa-reveal-photo-1440x900.png') })
+    await page.getByRole('button', { name: 'View map' }).click()
+    await expect(page.locator('.map-dock')).toHaveAttribute('data-expanded', 'true')
 
     // Verify reveal lead (distance + points) is not scrolled out of view and CTA is not squished
     const panelBox = await revealPanel.boundingBox()
@@ -588,7 +600,7 @@ test.describe('M1 AggieGuessr browser QA suite', () => {
     await expect(page.locator('.recap-screen')).toHaveCount(0)
     await expect(page.locator('.campus-map__marker--you')).toHaveCount(0)
     await expect(page.locator('.campus-map__marker--start')).toHaveCount(0)
-    await expect(page.getByRole('button', { name: 'Submit guess' })).toBeDisabled()
+    await expect(page.getByRole('button', { name: 'Tap the map to place a pin' })).toBeDisabled()
     await expect(page.locator('.timer-pill__round')).toHaveText('Round 1 of 1')
     await expect(page.locator('.timer-pill__status')).toHaveCount(0)
     await expect(page.locator('.map-dock')).toHaveAttribute('data-expanded', 'false')
@@ -696,7 +708,7 @@ test.describe('M1 AggieGuessr browser QA suite', () => {
       'expand button',
     )
     const submitBtn = await getVisibleRect(
-      page.getByRole('button', { name: 'Submit guess' }),
+      page.getByRole('button', { name: 'Tap the map to place a pin' }),
       'submit button',
     )
     const zoomControl = await getVisibleRect(
@@ -741,7 +753,7 @@ test.describe('M1 AggieGuessr browser QA suite', () => {
       'collapse button',
     )
     const expSubmit = await getVisibleRect(
-      page.getByRole('button', { name: 'Submit guess' }),
+      page.getByRole('button', { name: 'Tap the map to place a pin' }),
       'expanded submit',
     )
     const expZoom = await getVisibleRect(
@@ -794,7 +806,7 @@ test.describe('M1 AggieGuessr browser QA suite', () => {
       'expand button',
     )
     const submitBtn = await getVisibleRect(
-      page.getByRole('button', { name: 'Submit guess' }),
+      page.getByRole('button', { name: 'Tap the map to place a pin' }),
       'submit button',
     )
     const zoomControl = await getVisibleRect(
@@ -839,7 +851,7 @@ test.describe('M1 AggieGuessr browser QA suite', () => {
       'collapse button',
     )
     const expSubmit = await getVisibleRect(
-      page.getByRole('button', { name: 'Submit guess' }),
+      page.getByRole('button', { name: 'Tap the map to place a pin' }),
       'expanded submit',
     )
     const expZoom = await getVisibleRect(

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { RecapProps, RoundResult } from '../contracts'
 import { CampusMap } from '../map'
-import { Brand } from './Brand'
+import { PhotoInfo } from './PhotoInfo'
 import './recap.css'
 
 const numberFormatter = new Intl.NumberFormat('en-US')
@@ -24,6 +24,7 @@ export function Recap({
   const [selectedIndex, setSelectedIndex] = useState(0)
   const [mapFailed, setMapFailed] = useState(false)
   const titleRef = useRef<HTMLHeadingElement>(null)
+  const preview = useRef<HTMLDialogElement>(null)
   const selected = results[selectedIndex]
   const photo = photosByRound[selected.roundId]
 
@@ -33,7 +34,6 @@ export function Recap({
 
   return (
     <main className="recap-screen" aria-label="Final results">
-      <div className="recap-header__brand"><Brand /></div>
       <div className="recap-map">
         {mapFailed ? (
           <div role="alert" className="recap-map__error">
@@ -58,19 +58,38 @@ export function Recap({
 
       <aside className="recap-story" aria-label="Selected location">
         {photo && (
-          <img
+          <button
+            className="recap-thumbnail"
+            type="button"
             key={photo.id}
-            src={photo.url}
-            alt={photo.alt}
-            onError={(event) => { event.currentTarget.hidden = true }}
-          />
+            aria-label={`Enlarge ${selected.label}`}
+            aria-haspopup="dialog"
+            onClick={() => preview.current?.showModal()}
+          >
+            <img
+              src={photo.url}
+              alt={photo.alt}
+              onError={(event) => { event.currentTarget.parentElement!.hidden = true }}
+            />
+          </button>
         )}
         <div>
           <h2>{selected.label}</h2>
           {selected.revealNote && <p>{selected.revealNote}</p>}
-          {photo && <p><em>Photo by {photo.credit.creator}</em></p>}
         </div>
+        {photo && (
+          <PhotoInfo
+            credit={photo.credit}
+            panoramas={credits.filter((entry) => entry.roundId === selected.roundId && entry.id !== photo.id)}
+          />
+        )}
       </aside>
+      {photo && (
+        <dialog className="recap-preview" ref={preview} aria-label={selected.label}>
+          <form method="dialog"><button aria-label="Close">×</button></form>
+          <img src={photo.url} alt={photo.alt} />
+        </dialog>
+      )}
 
       <div className="recap-panel">
         <section className="recap-score" aria-label="Total score">
@@ -133,57 +152,6 @@ export function Recap({
             Play again
           </button>
         </div>
-
-        <section
-          className="recap-credits-section"
-          aria-label="Photo and map credits"
-        >
-          <details className="recap-credits">
-            <summary className="recap-credits__summary">
-              Credits &amp; attributions
-            </summary>
-            <div className="recap-credits__body">
-              {credits.length > 0 ? (
-                <ul className="recap-credits__list">
-                  {credits.map((entry) => (
-                    <li key={entry.id} className="recap-credits__item">
-                      <span className="recap-credits__label">
-                        {entry.label}
-                      </span>
-                      <span className="recap-credits__meta">
-                        {entry.credit.creator} ·{' '}
-                        {entry.credit.licenseUrl ? (
-                          <a
-                            href={entry.credit.licenseUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                          >
-                            {entry.credit.license}
-                          </a>
-                        ) : (
-                          entry.credit.license
-                        )}{' '}
-                        ·{' '}
-                        <a
-                          href={entry.credit.sourceUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                        >
-                          Source
-                        </a>{' '}
-                        · {entry.credit.edits} · Verified{' '}
-                        {entry.credit.verifiedAt}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
-              <p className="recap-credits__map-note">
-                Map data © OpenStreetMap contributors (ODbL).
-              </p>
-            </div>
-          </details>
-        </section>
       </div>
     </main>
   )

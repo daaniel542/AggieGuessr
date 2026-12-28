@@ -11,12 +11,7 @@ export function RevealPanel({ result, isLastRound, onAdvance, photo }: RevealPan
     <section className="reveal-panel" aria-label="Round result">
       <div className="reveal-place">
         {photo && <img src={photo.url} alt="" />}
-        <div>
-          <h3>{result.label}</h3>
-          {photo && <a href={photo.credit.sourceUrl} target="_blank" rel="noopener noreferrer">
-            Photo by {photo.credit.creator}
-          </a>}
-        </div>
+        <h3>{result.label}</h3>
       </div>
       <div className="reveal-score">
         {result.reason === 'timeout_with_pin' && <strong>Time’s up · Submitted last pin</strong>}

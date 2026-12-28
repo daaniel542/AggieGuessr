@@ -38,7 +38,6 @@
   background: var(--paper);
 }
 
-.recap-header__brand,
 .recap-panel,
 .recap-story {
   position: absolute;
@@ -46,15 +45,6 @@
   background: var(--paper);
   box-shadow: 0 4px 18px #14253633;
   border-radius: clamp(14px, 1.5vw, 24px);
-}
-
-.recap-header__brand {
-  left: var(--edge);
-  top: var(--edge);
-  display: flex;
-  padding: .26em .5em;
-  font-size: clamp(1.4rem, 2.4vw, 2.5rem);
-  border-radius: 14px;
 }
 
 .recap-story {
@@ -69,13 +59,37 @@
   line-height: 1.35;
   overflow-wrap: anywhere;
 }
-.recap-story img {
-  width: 35%;
-  aspect-ratio: 1.55;
-  object-fit: cover;
+.recap-thumbnail {
+  flex: 0 0 35%;
+  padding: 0;
+  border: 0;
   border-radius: 12px;
+  background: transparent;
+  cursor: zoom-in;
 }
-.recap-story img[hidden] { display: none; }
+.recap-thumbnail img {
+  width: 100%;
+  object-fit: cover;
+  aspect-ratio: 1.55;
+  border-radius: inherit;
+}
+.recap-story .photo-info { flex: 0 0 auto; margin: -6px -.5em 0 auto; align-self: start; }
+.recap-preview {
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  max-width: 95vw;
+  max-height: 92dvh;
+}
+.recap-preview img { max-height: 92dvh; object-fit: contain; }
+.recap-preview button {
+  position: absolute;
+  right: 12px;
+  top: 12px;
+  background: #fffaf0;
+  color: var(--ink);
+}
 .recap-story > div { max-height: 23dvh; overflow: auto; }
 .recap-story h2 { font-size: 1.55em; }
 .recap-story p { margin-top: .3em; }
@@ -183,29 +197,6 @@
   min-height: 52px;
   padding: .5em 1em;
 }
-.recap-credits-section { margin-top: .6em; }
-.recap-credits__summary {
-  list-style: none;
-  text-align: center;
-  text-decoration: underline;
-  text-underline-offset: .18em;
-  cursor: pointer;
-  font-size: .9em;
-  padding: 6px;
-}
-.recap-credits__summary::-webkit-details-marker { display: none; }
-.recap-credits__body {
-  overflow-wrap: anywhere;
-  font-size: .9rem;
-}
-.recap-credits__list {
-  padding: 0;
-  list-style: none;
-}
-.recap-credits__label { display: block; font-weight: 700; }
-.recap-credits__item { margin-bottom: 1em; }
-.recap-credits__body a { color: #004e92; }
-
 @media (max-height: 700px) {
   .recap-panel { padding: 12px 20px; font-size: .95rem; }
   .recap-review { margin-top: 10px; }
@@ -215,7 +206,6 @@
   .recap-table :is(td, th) { padding-block: 4px; }
   .recap-actions { margin-top: 40px; }
   .recap-actions__replay { font-size: 1.3rem; }
-  .recap-credits-section { margin-top: .25em; }
 }
 
 @media (max-width: 760px) {
@@ -227,7 +217,6 @@
     padding-bottom: 16px;
   }
   .recap-panel { display: contents; }
-  .recap-header__brand,
   .recap-story {
     position: static;
     box-shadow: none;
@@ -235,8 +224,7 @@
     padding: 16px;
     width: 100%;
   }
-  .recap-header__brand { order: -3; font-size: 1.15rem; }
-  .recap-score { order: -2; padding: 0 16px; }
+  .recap-score { order: -2; padding: 16px 16px 0; }
   .recap-score__value { font-size: 2.7rem; }
   .recap-actions { order: -1; margin: 32px 16px 16px; }
   .recap-actions__replay { font-size: 1.25rem; }
@@ -245,5 +233,4 @@
   .recap-story > div { max-height: none; }
   .recap-review { margin: 12px 16px; }
   .recap-table :is(td, th) { padding-inline: .25em; }
-  .recap-credits-section { margin: 0 16px; }
 }

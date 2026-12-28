@@ -252,7 +252,6 @@ export function App() {
   const credits: CreditEntry[] = useMemo(() => {
     if (!catalog) return []
     const entries: CreditEntry[] = []
-    const seen = new Set<string>()
     for (const result of state.results) {
       const round = roundsById[result.roundId]
       if (!round) continue
@@ -260,25 +259,17 @@ export function App() {
         round.kind === 'photo'
           ? [round.assetId]
           : [round.fallbackAssetId, ...round.nodes.map((n) => n.sphereAssetId)]
-      for (const assetId of assetIds) {
+      for (const assetId of new Set(assetIds)) {
         const asset = catalog.assets[assetId]
-        if (asset && !seen.has(asset.id)) {
-          seen.add(asset.id)
+        if (asset) {
           entries.push({
             id: asset.id,
+            roundId: result.roundId,
             label: `${round.label} (Round ${result.roundNumber})`,
             credit: asset.credit,
           })
         }
       }
-    }
-    const coverAsset = catalog.assets[catalog.homepageCoverAssetId]
-    if (coverAsset && !seen.has(coverAsset.id)) {
-      entries.push({
-        id: coverAsset.id,
-        label: 'Homepage cover photo',
-        credit: coverAsset.credit,
-      })
     }
     return entries
   }, [catalog, roundsById, state.results])
@@ -389,7 +380,7 @@ export function App() {
         <div className="sr-only" aria-live="polite" aria-atomic="true">
           {revealLiveAnnouncement}
         </div>
-        <div className="scene-layer">
+        <div className="scene-layer" inert={effectiveMapExpanded}>
           {currentRound && (
             <SceneViewer
               round={currentRound}

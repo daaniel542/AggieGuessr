@@ -1,0 +1,44 @@
+.photo-info,
+.photo-licenses button,
+.recap-preview button {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  cursor: pointer;
+  background: transparent;
+  color: inherit;
+  font-size: 1.6rem;
+  line-height: 1;
+}
+.photo-info svg { width: 20px; }
+.photo-info:hover,
+.photo-licenses button:hover { background: #08244318; }
+.home-screen > .photo-info {
+  justify-self: start;
+  background: #08244380;
+  color: white;
+}
+.home-screen > .photo-info:hover { background: #082443; }
+.photo-licenses {
+  width: min(24rem, 92vw);
+  max-height: 85dvh;
+  padding: 22px;
+  border: 0;
+  border-radius: 16px;
+  background: #fffaf0;
+  color: #082443;
+  font-size: 1rem;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.photo-licenses::backdrop, .recap-preview::backdrop { background: #06192dce; }
+.photo-licenses form { float: right; margin: -8px -8px 0 0; }
+.photo-licenses h2 { margin: 0; font-size: 1.15rem; }
+.photo-licenses h3 { margin: 1.5rem 0 0; font-size: 1rem; }
+.photo-licenses a { color: #004e92; }
+.photo-licenses p { margin: .85rem 0 0; }
+.photo-licenses small { display: block; margin-top: .25rem; }

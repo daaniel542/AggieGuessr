@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
 import type { AppError, GameHudProps } from '../contracts'
-import { Brand } from './Brand'
 
 const DEFAULT_FALLBACK_MESSAGE =
   '360° unavailable. You can still guess from this photo.'
@@ -111,6 +110,9 @@ export function GameHud({
   const isRevealed = phase === 'revealed'
   const showWarningStyle = isGuessing && isWarning && !isCritical
   const showCriticalStyle = isGuessing && isCritical
+  const toggleLabel = isRevealed
+    ? mapExpanded ? 'View photo' : 'View map'
+    : mapExpanded ? 'Collapse map' : 'Expand map'
   const submitEnabled = isGuessing && canSubmit && hasPin && error === null
   const activeFallbackMessage =
     fallbackMessage ?? (isFallback ? DEFAULT_FALLBACK_MESSAGE : null)
@@ -145,10 +147,6 @@ export function GameHud({
 
       {/* Top status bar */}
       <header className="game-hud__header" aria-label="Game status">
-        <div className="game-hud__brand">
-          <Brand />
-        </div>
-
         <div className={timerPillClasses}>
           <span className="timer-pill__round">
             Round {roundNumber} of {totalRounds}
@@ -209,7 +207,7 @@ export function GameHud({
       </header>
 
       {/* Non-blocking degradation notice (fallback photo) */}
-      {activeFallbackMessage ? (
+      {activeFallbackMessage && !mapExpanded ? (
         <div
           className="game-hud__top-notices"
           aria-label="Scene notices"
@@ -265,49 +263,25 @@ export function GameHud({
         className="btn-hud game-hud__expand-btn"
         onClick={onToggleMapExpanded}
         aria-expanded={mapExpanded}
-        aria-label={mapExpanded ? 'Collapse map, Escape' : 'Expand map'}
+        aria-label={toggleLabel}
+        aria-keyshortcuts={mapExpanded ? 'Escape' : undefined}
       >
-        {mapExpanded ? (
-          <>
-            <svg
-              width="16"
-              height="16"
-              viewBox="0 0 20 20"
-              fill="none"
-              aria-hidden="true"
-            >
-              <path
-                d="M12 4H16V8M16 4L11.5 8.5M8 16H4V12M4 16L8.5 11.5"
-                stroke="currentColor"
-                strokeWidth="1.75"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                transform="rotate(180 10 10)"
-              />
-            </svg>
-            <span>Collapse map</span>
-            <kbd className="game-hud__kbd">Esc</kbd>
-          </>
-        ) : (
-          <>
-            <svg
-              width="16"
-              height="16"
-              viewBox="0 0 20 20"
-              fill="none"
-              aria-hidden="true"
-            >
-              <path
-                d="M12 4H16V8M16 4L11.5 8.5M8 16H4V12M4 16L8.5 11.5"
-                stroke="currentColor"
-                strokeWidth="1.75"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-            <span>Expand map</span>
-          </>
-        )}
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+          strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          {isRevealed && mapExpanded ? (
+            <>
+              <rect x="3" y="4" width="18" height="16" rx="2" />
+              <circle cx="8" cy="9" r="1" />
+              <path d="m4 18 5-5 3 3 4-5 5 6" />
+            </>
+          ) : (
+            <path d={mapExpanded
+              ? 'M9 3v6H3m18 0h-6V3M3 15h6v6m6 0v-6h6'
+              : 'M9 3H3v6m18 0V3h-6M3 15v6h6m6 0h6v-6'} />
+          )}
+        </svg>
+        {toggleLabel}
+        {mapExpanded && <kbd className="game-hud__kbd">Esc</kbd>}
       </button>
 
       {/* Bottom-left step error banner (SceneViewer owns zoom, Reset view, Back to start & step buttons) */}
@@ -346,41 +320,21 @@ export function GameHud({
         </div>
       ) : null}
 
-      {/* Lower-right dock actions: prompt card + Submit guess */}
-      {!isRevealed ? (
+      {isGuessing && (
         <div className="game-hud__dock-actions">
-          <div className="prompt-card surface-light">
-            <p className="prompt-card__title">Pin where you started</p>
-            {pinFeedback ? (
-              <p className="prompt-card__feedback" role="status">
-                {pinFeedback}
-              </p>
-            ) : isGuessing && hasPin ? (
-              <p className="prompt-card__hint">
-                Pin placed · Click map to adjust
-              </p>
-            ) : isGuessing ? (
-              <p className="prompt-card__hint">
-                Click or tap the map to place a pin
-              </p>
-            ) : null}
-          </div>
-
+          <span role="status" className={pinFeedback ? 'pin-feedback' : 'sr-only'}>
+            {pinFeedback ?? (hasPin ? 'Pin placed. Click the map to adjust.' : '')}
+          </span>
           <button
             type="button"
             className="btn-primary game-hud__submit-btn"
             onClick={onSubmit}
             disabled={!submitEnabled}
-            title={
-              !hasPin && isGuessing
-                ? 'Place a pin on the map to submit'
-                : undefined
-            }
           >
-            Submit guess
+            {hasPin ? 'Submit guess' : 'Tap the map to place a pin'}
           </button>
         </div>
-      ) : null}
+      )}
 
       {/* Blocking recoverable error banner */}
       {error !== null ? (
