@@ -81,7 +81,7 @@ export function Recap({
             </span>
           </h1>
           <div className="recap-score__track" aria-hidden="true">
-            <div style={{ width: `${100 * totalScore / maxScore}%` }} />
+            <div style={{ width: `${maxScore > 0 ? (100 * totalScore) / maxScore : 0}%` }} />
           </div>
         </section>
 

@@ -41,7 +41,12 @@ function useAnimatedPoints(targetPoints: number, roundId: string): number {
 
 function RevealPanelSession({ result, isLastRound, onAdvance, photo }: RevealPanelProps) {
   const advanceButton = useRef<HTMLButtonElement>(null)
+  const onAdvanceRef = useRef(onAdvance)
   const animatedPoints = useAnimatedPoints(result.points, result.roundId)
+
+  useEffect(() => {
+    onAdvanceRef.current = onAdvance
+  }, [onAdvance])
 
   useEffect(() => {
     advanceButton.current?.focus()
@@ -49,9 +54,9 @@ function RevealPanelSession({ result, isLastRound, onAdvance, photo }: RevealPan
 
   useEffect(() => {
     if (!isLastRound) return
-    const timer = window.setTimeout(onAdvance, 5000)
+    const timer = window.setTimeout(() => onAdvanceRef.current(), 5000)
     return () => window.clearTimeout(timer)
-  }, [isLastRound, onAdvance])
+  }, [isLastRound, result.roundId])
 
   return (
     <>
