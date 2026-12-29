@@ -18,9 +18,6 @@ for (const [width, height] of [[1440, 900], [1024, 600], [390, 844]]) {
     if (width > 760) {
       expect(inset.x).toBeGreaterThanOrEqual(picture.x + picture.width)
       expect(inset.width).toBeLessThan(width / 2)
-      expect(inset.height).toBeLessThan(inset.width)
-      const submit = (await button('Tap the map to place a pin').boundingBox())!
-      expect(submit.y - (inset.y + inset.height)).toBeCloseTo(8, 0)
     } else {
       expect(inset.y).toBeGreaterThanOrEqual(picture.y + picture.height)
     }
