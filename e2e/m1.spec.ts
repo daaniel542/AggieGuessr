@@ -291,8 +291,8 @@ test.describe('M1 AggieGuessr browser QA suite', () => {
     const labelCount = await page.locator('.campus-map__labels .campus-map__label').count()
     expect(labelCount, 'GeoJSON labels should render').toBeGreaterThan(0)
 
-    await expect(page.locator('.map-dock')).toBeHidden()
-    await page.getByRole('button', { name: 'Place guess' }).click()
+    await expect(page.locator('.map-dock')).toBeVisible()
+    await page.getByRole('button', { name: 'Expand map' }).click()
     const attribution = page.locator('.campus-map__attribution')
     await expect(attribution).toBeVisible()
     await expect(attribution.locator('a')).toHaveAttribute(
@@ -318,7 +318,7 @@ test.describe('M1 AggieGuessr browser QA suite', () => {
     await page.goto(baseOrigin)
     await page.getByRole('button', { name: 'Start game' }).click()
     await waitForRoundReady(page)
-    await page.getByRole('button', { name: 'Place guess' }).click()
+    await page.getByRole('button', { name: 'Expand map' }).click()
 
     const submitBtn = page.getByRole('button', { name: 'Tap the map to place a pin' })
     await expect(submitBtn).toBeDisabled()
@@ -368,7 +368,7 @@ test.describe('M1 AggieGuessr browser QA suite', () => {
     await page.goto(baseOrigin)
     await page.getByRole('button', { name: 'Start game' }).click()
     await waitForRoundReady(page)
-    await page.getByRole('button', { name: 'Place guess' }).click()
+    await page.getByRole('button', { name: 'Expand map' }).click()
 
     const placePinBtn = page.getByRole('button', { name: 'Tap the map to place a pin' })
     await expect(placePinBtn).toBeDisabled()
@@ -402,7 +402,7 @@ test.describe('M1 AggieGuessr browser QA suite', () => {
     await page.goto(baseOrigin)
     await page.getByRole('button', { name: 'Start game' }).click()
     await waitForRoundReady(page)
-    await page.getByRole('button', { name: 'Place guess' }).click()
+    await page.getByRole('button', { name: 'Expand map' }).click()
 
     // Zoom in twice so zoom level differs from default fitBounds
     await page.locator('.leaflet-control-zoom-in').click()
@@ -414,17 +414,21 @@ test.describe('M1 AggieGuessr browser QA suite', () => {
     await expect(page.locator('.campus-map__marker--you')).toHaveCount(1)
 
     const map = page.locator('.map-dock')
-    const labels = page.locator('.campus-map__labels')
-    const before = await labels.innerHTML()
+    const labels = page.locator('.campus-map__label')
+    const snapshot = () => labels.evaluateAll(elements => elements.map(el => el.outerHTML).sort())
+    const before = await snapshot()
     const pin = await getGuessMarkerTip(page)
     await page.keyboard.press('Escape')
+    await expect(map).toHaveAttribute('data-split', 'true')
+    const expand = page.getByRole('button', { name: 'Expand map' })
+    await expect(expand).toBeFocused()
+    await page.getByRole('button', { name: 'Hide map' }).click()
     await expect(map).toBeHidden()
-    const reopen = page.getByRole('button', { name: 'View map' })
-    await expect(reopen).toBeFocused()
-    await reopen.click()
+    await page.getByRole('button', { name: 'Show map' }).click()
+    await expand.click()
     await expect(map).toBeVisible()
     await expect(page.getByRole('button', { name: 'Submit guess' })).toBeEnabled()
-    expect(await labels.innerHTML()).toBe(before)
+    await expect.poll(snapshot).toEqual(before)
     expect(await getGuessMarkerTip(page)).toEqual(pin)
 
     guards.assertClean()
@@ -440,7 +444,7 @@ test.describe('M1 AggieGuessr browser QA suite', () => {
     await page.goto(baseOrigin)
     await page.getByRole('button', { name: 'Start game' }).click()
     await waitForRoundReady(page)
-    await page.getByRole('button', { name: 'Place guess' }).click()
+    await page.getByRole('button', { name: 'Expand map' }).click()
 
     // Place a pin on west campus (inside bounds, clear of top-left zoom control, distant from Mrak Hall)
     await clickMapOffset(page, 0.25, 0.32)
@@ -529,7 +533,7 @@ test.describe('M1 AggieGuessr browser QA suite', () => {
     await page.getByRole('button', { name: 'Start game' }).click()
     await waitForRoundReady(page)
 
-    await page.getByRole('button', { name: 'Place guess' }).click()
+    await page.getByRole('button', { name: 'Expand map' }).click()
     await expect(page.locator('.map-dock')).toHaveAttribute('data-expanded', 'true')
     await page.waitForTimeout(250)
 
@@ -585,7 +589,7 @@ test.describe('M1 AggieGuessr browser QA suite', () => {
     await page.goto(baseOrigin)
     await page.getByRole('button', { name: 'Start game' }).click()
     await waitForRoundReady(page)
-    await page.getByRole('button', { name: 'Place guess' }).click()
+    await page.getByRole('button', { name: 'Expand map' }).click()
 
     await clickMapOffset(page, 0.5, 0.5)
     await page.getByRole('button', { name: 'Submit guess' }).click()
@@ -600,10 +604,10 @@ test.describe('M1 AggieGuessr browser QA suite', () => {
     await expect(page.locator('.recap-screen')).toHaveCount(0)
     await expect(page.locator('.campus-map__marker--you')).toHaveCount(0)
     await expect(page.locator('.campus-map__marker--start')).toHaveCount(0)
-    await expect(page.getByRole('button', { name: 'Place guess' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Hide map' })).toBeVisible()
     await expect(page.locator('.timer-pill__round')).toHaveText('Round 1 of 1')
     await expect(page.locator('.timer-pill__status')).toHaveCount(0)
-    await expect(page.locator('.map-dock')).toHaveAttribute('data-hidden', 'true')
+    await expect(page.locator('.map-dock')).toHaveAttribute('data-split', 'true')
 
     guards.assertClean()
   })
@@ -659,12 +663,11 @@ test.describe('M1 AggieGuessr browser QA suite', () => {
     await page.goto(baseOrigin)
     await page.getByRole('button', { name: 'Start game' }).click()
     await waitForRoundReady(page)
-    await page.getByRole('button', { name: 'Place guess' }).click()
 
     await clickMapOffset(page, 0.35, 0.45)
     await expect(page.locator('.campus-map__marker--you')).toHaveCount(1)
 
-    await page.getByRole('button', { name: 'View photo' }).click()
+    await page.getByRole('button', { name: 'Hide map' }).click()
     await expect(page.locator('.map-dock')).toBeHidden()
 
     // Advance past 2:00
@@ -703,13 +706,8 @@ test.describe('M1 AggieGuessr browser QA suite', () => {
 
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'qa-play-1440x900.png') })
 
-    await expect(page.locator('.map-dock')).toBeHidden()
-    const photoControls = await getVisibleRect(page.locator('.scene-controls'), 'photo controls')
-    const placeGuess = await getVisibleRect(page.getByRole('button', { name: 'Place guess' }), 'place guess')
-    expectNoOverlap(photoControls, 'photo controls', placeGuess, 'place guess', true)
-    expectInsideViewport(placeGuess, viewport, 'place guess')
-
-    await page.getByRole('button', { name: 'Place guess' }).click()
+    await expect(page.locator('.map-dock')).toHaveAttribute('data-split', 'true')
+    await page.getByRole('button', { name: 'Expand map' }).click()
     await page.waitForTimeout(300)
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'qa-expanded-1440x900.png') })
 
@@ -719,7 +717,7 @@ test.describe('M1 AggieGuessr browser QA suite', () => {
       'expanded attribution',
     )
     const collapseBtn = await getVisibleRect(
-      page.getByRole('button', { name: /View photo/ }),
+      page.getByRole('button', { name: 'Split view' }),
       'collapse button',
     )
     const expSubmit = await getVisibleRect(
@@ -766,13 +764,8 @@ test.describe('M1 AggieGuessr browser QA suite', () => {
 
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'qa-play-1024x600.png') })
 
-    await expect(page.locator('.map-dock')).toBeHidden()
-    const photoControls = await getVisibleRect(page.locator('.scene-controls'), 'photo controls')
-    const placeGuess = await getVisibleRect(page.getByRole('button', { name: 'Place guess' }), 'place guess')
-    expectNoOverlap(photoControls, 'photo controls', placeGuess, 'place guess', true)
-    expectInsideViewport(placeGuess, viewport, 'place guess')
-
-    await page.getByRole('button', { name: 'Place guess' }).click()
+    await expect(page.locator('.map-dock')).toHaveAttribute('data-split', 'true')
+    await page.getByRole('button', { name: 'Expand map' }).click()
     await page.waitForTimeout(300)
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'qa-expanded-1024x600.png') })
 
@@ -782,7 +775,7 @@ test.describe('M1 AggieGuessr browser QA suite', () => {
       'expanded attribution',
     )
     const collapseBtn = await getVisibleRect(
-      page.getByRole('button', { name: /View photo/ }),
+      page.getByRole('button', { name: 'Split view' }),
       'collapse button',
     )
     const expSubmit = await getVisibleRect(
@@ -812,8 +805,8 @@ test.describe('M1 AggieGuessr browser QA suite', () => {
 
     // Switch to the photo, then reopen the map to submit a guess.
     await page.keyboard.press('Escape')
-    await expect(page.locator('.map-dock')).toBeHidden()
-    await page.getByRole('button', { name: 'Place guess' }).click()
+    await expect(page.locator('.map-dock')).toBeVisible()
+    await page.getByRole('button', { name: 'Expand map' }).click()
     await clickMapOffset(page, 0.35, 0.45)
     await page.getByRole('button', { name: 'Submit guess' }).click()
     await expect(page.locator('.reveal-panel')).toBeVisible()
@@ -831,7 +824,7 @@ test.describe('M1 AggieGuessr browser QA suite', () => {
     await page.goto(baseOrigin)
     await page.getByRole('button', { name: 'Start game' }).click()
     await waitForRoundReady(page)
-    await page.getByRole('button', { name: 'Place guess' }).click()
+    await page.getByRole('button', { name: 'Expand map' }).click()
     await clickMapOffset(page, 0.5, 0.5)
     await expect(page.locator('.campus-map__marker--you')).toHaveCount(1)
 
