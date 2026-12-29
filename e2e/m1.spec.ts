@@ -676,6 +676,7 @@ test.describe('M1 AggieGuessr browser QA suite', () => {
     const revealPanel = page.locator('.reveal-panel')
     await expect(revealPanel).toBeVisible()
     await expect(revealPanel).toContainText('Time’s up · Submitted last pin')
+    await page.clock.runFor(600)
     const leadText = (await revealPanel.locator('.reveal-panel__lead').textContent()) ?? ''
     expect(leadText).toMatch(/[\d,]+\s*m away\s*·\s*[\d,]+\s*\/\s*1,000 points/)
     const [distancePart, pointsPart] = leadText.split('·')
