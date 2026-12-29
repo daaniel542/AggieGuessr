@@ -1,0 +1,32 @@
+import { expect, test } from '@playwright/test'
+
+test('map labels follow rapid zoom steps without fetching new tiles or placing pins', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Start game' }).click()
+  await page.getByRole('button', { name: 'Expand map' }).click()
+  await expect(page.locator('.campus-map__label').first()).toBeVisible()
+  const requests: string[] = []
+  page.on('request', request => requests.push(request.url()))
+  const changes = await page.locator('.campus-map').evaluate(async map => {
+    const labels = map.querySelector('.campus-map__labels')!
+    const moved = []
+    for (const direction of ['in', 'in', 'out', 'out']) {
+      const before = labels.innerHTML
+      map.querySelector<HTMLElement>('.leaflet-control-zoom-' + direction)!.click()
+      await new Promise(requestAnimationFrame)
+      await new Promise(requestAnimationFrame)
+      moved.push(labels.innerHTML !== before)
+    }
+    return moved
+  })
+  expect(changes).toEqual([true, true, true, true])
+  const labels = page.locator('.campus-map__labels')
+  const beforeWheel = await labels.innerHTML()
+  await page.locator('.campus-map__canvas').hover()
+  await page.mouse.wheel(0, -120)
+  await expect.poll(() => labels.innerHTML()).not.toBe(beforeWheel)
+  await expect(page.locator('.campus-map__label--road-major').first()).toBeVisible()
+  await expect(page.locator('.campus-map__marker--you')).toHaveCount(0)
+  expect(requests.filter(url => url.includes('/map/'))).toEqual([])
+})

@@ -744,6 +744,9 @@ export function CampusMap({
     const map = L.map(el, {
       preferCanvas: true,
       renderer,
+      // CSS zoom transitions defer Leaflet's view events by 250 ms, leaving
+      // our collision-checked HTML labels at their old screen coordinates.
+      zoomAnimation: false,
       zoomControl: true,
       attributionControl: false,
       minZoom: DEFAULT_MIN_ZOOM,
