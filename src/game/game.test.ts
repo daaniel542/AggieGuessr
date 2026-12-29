@@ -297,7 +297,7 @@ describe('drawRoundOrder', () => {
     const order = drawRoundOrder(multi, 'fixture', makeSeededRng(7))
     expect(order).toHaveLength(5)
     expect(new Set(order).size).toBe(5)
-    expect(order.every((id) => ['f1', 'f2', 'f3', 'f4', 'f5'].includes(id))).toBe(
+    expect(order.every((id) => ['f1', 'f2', 'f3', 'f4', 'f5', 'f6'].includes(id))).toBe(
       true,
     )
   })

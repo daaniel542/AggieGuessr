@@ -173,7 +173,7 @@ describe('validateCatalogData', () => {
     expect(result.ok).toBe(true)
     if (result.ok) {
       expect(result.catalog.profile).toBe('fixture')
-      expect(result.catalog.rounds).toHaveLength(1)
+      expect(result.catalog.rounds.length).toBeGreaterThanOrEqual(7)
     }
   })
 

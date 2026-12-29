@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "profile": "fixture",
-  "revision": "fixture-m1-2026-12-26",
+  "revision": "fixture-m1-2026-12-29",
   "mapRevision": "osm-2026-12-26",
   "bounds": {
     "south": 38.526,
@@ -42,6 +42,102 @@
         "edits": "Resized from 4080x3072 to 1440x1084 JPEG and stripped EXIF/metadata segments for web delivery.",
         "verifiedAt": "2026-12-26"
       }
+    },
+    "asset-fixture-02": {
+      "id": "asset-fixture-02",
+      "url": "/media/fixture/round-02.jpg",
+      "kind": "photo",
+      "width": 960,
+      "height": 720,
+      "alt": "Wet brick walkway and bench beside a wide green campus lawn lined with tall trees under overcast skies",
+      "credit": {
+        "sourceUrl": "https://commons.wikimedia.org/wiki/File:University_of_California,_Davis_campus_1_2024-03-26.jpg",
+        "creator": "Fastily",
+        "license": "CC BY-SA 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+        "edits": "Resized to 960x720 JPEG and stripped EXIF/metadata segments for web delivery.",
+        "verifiedAt": "2026-12-29"
+      }
+    },
+    "asset-fixture-03": {
+      "id": "asset-fixture-03",
+      "url": "/media/fixture/round-03.jpg",
+      "kind": "photo",
+      "width": 960,
+      "height": 1280,
+      "alt": "Circular stone water feature bordered by blue donor tiles with shaded patio tables behind",
+      "credit": {
+        "sourceUrl": "https://commons.wikimedia.org/wiki/File:University_of_California,_Davis_campus_2_2024-03-26.jpg",
+        "creator": "Fastily",
+        "license": "CC BY-SA 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+        "edits": "Resized to 960x1280 JPEG, compressed under 600 KiB, and stripped EXIF/metadata segments for web delivery.",
+        "verifiedAt": "2026-12-29"
+      }
+    },
+    "asset-fixture-04": {
+      "id": "asset-fixture-04",
+      "url": "/media/fixture/round-04.jpg",
+      "kind": "photo",
+      "width": 960,
+      "height": 720,
+      "alt": "Modern low-rise glass storefront plaza after rain with a rainbow arcing overhead",
+      "credit": {
+        "sourceUrl": "https://commons.wikimedia.org/wiki/File:University_of_California,_Davis_campus_3_2024-03-26.jpg",
+        "creator": "Fastily",
+        "license": "CC BY-SA 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+        "edits": "Resized to 960x720 JPEG and stripped EXIF/metadata segments for web delivery.",
+        "verifiedAt": "2026-12-29"
+      }
+    },
+    "asset-fixture-05": {
+      "id": "asset-fixture-05",
+      "url": "/media/fixture/round-05.jpg",
+      "kind": "photo",
+      "width": 960,
+      "height": 640,
+      "alt": "Tan contemporary academic building with dark window frames and balconies along a campus roadway",
+      "credit": {
+        "sourceUrl": "https://commons.wikimedia.org/wiki/File:Maurice_J._Gallagher_Jr._Hall_-_University_of_California,_Davis_-_DSC03441.JPG",
+        "creator": "Daderot",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "edits": "Resized to 960x640 JPEG and stripped EXIF/metadata segments for web delivery.",
+        "verifiedAt": "2026-12-29"
+      }
+    },
+    "asset-fixture-06": {
+      "id": "asset-fixture-06",
+      "url": "/media/fixture/round-06.jpg",
+      "kind": "photo",
+      "width": 960,
+      "height": 640,
+      "alt": "Three-story campus science building with a louvered glass corner and long rows of parked bicycles out front",
+      "credit": {
+        "sourceUrl": "https://commons.wikimedia.org/wiki/File:Earth_and_Physical_Sciences_building_-_University_of_California,_Davis_-_DSC03316.JPG",
+        "creator": "Daderot",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "edits": "Resized to 960x640 JPEG and stripped EXIF/metadata segments for web delivery.",
+        "verifiedAt": "2026-12-29"
+      }
+    },
+    "asset-fixture-07": {
+      "id": "asset-fixture-07",
+      "url": "/media/fixture/round-07.jpg",
+      "kind": "photo",
+      "width": 960,
+      "height": 640,
+      "alt": "Warm orange and yellow stucco campus building beside a road with bicycles parked along the sidewalk and a water tower in the distance",
+      "credit": {
+        "sourceUrl": "https://commons.wikimedia.org/wiki/File:Robert_Mondavi_Institute_of_Wine_and_Food_Science_Building.jpg",
+        "creator": "Prayitno Photography",
+        "license": "CC BY 2.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by/2.0/",
+        "edits": "Resized to 960x640 JPEG and stripped EXIF/metadata segments for web delivery.",
+        "verifiedAt": "2026-12-29"
+      }
     }
   },
   "rounds": [
@@ -54,6 +150,72 @@
       "camera": {
         "lat": 38.537628,
         "lng": -121.747589
+      }
+    },
+    {
+      "kind": "photo",
+      "id": "round-fixture-02",
+      "label": "The Quad (West edge)",
+      "revealNote": "Looking across the rain-slicked brick edge of West Quad near Memorial Union.",
+      "assetId": "asset-fixture-02",
+      "camera": {
+        "lat": 38.541667,
+        "lng": -121.750328
+      }
+    },
+    {
+      "kind": "photo",
+      "id": "round-fixture-03",
+      "label": "Memorial Union Courtyard Fountain",
+      "revealNote": "The donor-tiled circular fountain on the south patio outside the Coffee House.",
+      "assetId": "asset-fixture-03",
+      "camera": {
+        "lat": 38.542122,
+        "lng": -121.749458
+      }
+    },
+    {
+      "kind": "photo",
+      "id": "round-fixture-04",
+      "label": "UC Davis Campus Store",
+      "revealNote": "Standing outside the Campus Store and Amazon Hub entrance after a spring shower.",
+      "assetId": "asset-fixture-04",
+      "camera": {
+        "lat": 38.542697,
+        "lng": -121.749742
+      }
+    },
+    {
+      "kind": "photo",
+      "id": "round-fixture-05",
+      "label": "Gallagher Hall",
+      "revealNote": "Home to the Graduate School of Management, viewed from Old Davis Road.",
+      "assetId": "asset-fixture-05",
+      "camera": {
+        "lat": 38.53455,
+        "lng": -121.74756
+      }
+    },
+    {
+      "kind": "photo",
+      "id": "round-fixture-06",
+      "label": "Earth and Physical Sciences",
+      "revealNote": "Viewed from Crocker Lane along the west corner and bike racks.",
+      "assetId": "asset-fixture-06",
+      "camera": {
+        "lat": 38.53494,
+        "lng": -121.75202
+      }
+    },
+    {
+      "kind": "photo",
+      "id": "round-fixture-07",
+      "label": "Robert Mondavi Institute",
+      "revealNote": "Looking southeast along Hilgard Lane past the orange stucco wings toward the campus water tower.",
+      "assetId": "asset-fixture-07",
+      "camera": {
+        "lat": 38.53342,
+        "lng": -121.75038
       }
     }
   ]

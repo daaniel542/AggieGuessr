@@ -95,9 +95,10 @@ export function drawRoundOrder(
     throw new Error('Fixture profile requires at least 1 round')
   }
 
-  const ids = rounds.slice(0, MAX_FIXTURE_ROUNDS).map((round) => round.id)
-  if (ids.length > 1) {
-    return fisherYatesShuffle(ids, rng)
+  if (rounds.length === 1) {
+    return [rounds[0]!.id]
   }
-  return ids
+
+  const count = Math.min(MAX_FIXTURE_ROUNDS, rounds.length)
+  return sampleWithoutReplacement(rounds, count, rng).map((round) => round.id)
 }
