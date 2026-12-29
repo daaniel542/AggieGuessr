@@ -47,6 +47,12 @@ function RevealPanelSession({ result, isLastRound, onAdvance, photo }: RevealPan
     advanceButton.current?.focus()
   }, [result.roundId])
 
+  useEffect(() => {
+    if (!isLastRound) return
+    const timer = window.setTimeout(onAdvance, 5000)
+    return () => window.clearTimeout(timer)
+  }, [isLastRound, onAdvance])
+
   return (
     <>
       {result.distanceMeters !== null && (

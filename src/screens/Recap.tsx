@@ -19,9 +19,10 @@ export function Recap({
   totalScore,
   maxScore,
   credits,
-  onReplay,
-}: RecapProps) {
-  const [selectedIndex, setSelectedIndex] = useState(0)
+  initialIndex,
+  onBack,
+}: Omit<RecapProps, 'onReplay'> & { initialIndex: number; onBack: () => void }) {
+  const [selectedIndex, setSelectedIndex] = useState(initialIndex)
   const [mapFailed, setMapFailed] = useState(false)
   const titleRef = useRef<HTMLHeadingElement>(null)
   const preview = useRef<HTMLDialogElement>(null)
@@ -155,9 +156,9 @@ export function Recap({
           <button
             type="button"
             className="cow-action recap-actions__replay"
-            onClick={onReplay}
+            onClick={onBack}
           >
-            Play again
+            Back to results
           </button>
         </div>
       </div>
