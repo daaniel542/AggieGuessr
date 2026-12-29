@@ -1,78 +1,100 @@
-# AggieGuessr daily statistics on Firebase
+# AggieGuessr · Daily challenge implementation plan
 
-Proposed design for the first shared challenge. The current random solo game becomes Practice. This proposal assumes no player-facing registration, one daily attempt per anonymous browser identity, and a comparison against completed daily games. Confirm those defaults before enabling data collection.
+## Release contract
 
-## What a player sees
+- One shared challenge per calendar day in America/Los_Angeles. Everyone sees the same five distinct starting locations in the same order. Randomize once when publishing a day. Freeze media revisions, cameras and scoring for that day.
+- One attempt per persisted anonymous Firebase UID per day. One submitted guess per round, five rounds, 120 seconds each, 1,000 points per round. A player can move a pin until submission. Refresh, a second tab or a lost response must resume the same attempt.
+- Daily only. Home offers Start, Resume or View results according to server state. Remove random draws, replay actions and the old reset-on-refresh behavior from the production path. No practice, leaderboard or sign-up screen.
+- Pacific midnight is a hard reset, including daylight saving transitions. Compute the next local calendar midnight on the server. Return that instant and server time. Show a warning when fewer than ten minutes remain. A late start may give the player less time. Unfinished attempts expire at the cutoff and do not enter the statistics. A request received before the cutoff can commit to its original day. Reject stale writes to the new day.
+- After each guess, show distance, correct location and points. After the fifth reveal, open the full-screen recap automatically after five seconds or immediately via See results. A gallery click reopens that round's map. Sharing includes scores only. Show the next reset time.
+- Anonymous Auth creates a technical account silently. Clearing browser data or switching browsers can yield a new UID. This is a browser-level limit. Stronger person-level enforcement requires an identity decision. [Anonymous Auth](https://firebase.google.com/docs/auth/web/anonymous-auth)
 
-1. Choose **Daily challenge** or **Practice**. Everyone gets the same ordered five locations for the Pacific calendar day. Practice uses the existing local sampler and has unlimited replays. Exclude today's five from practice when enough other locations exist. With seven photos, practice can reveal daily locations, so describe this as casual play.
-2. Daily starts on the first ready photo and map. Each round has 120 seconds. Show the existing distance and score reveal after each guess. A timeout uses the last pin, or zero without a pin.
-3. The fifth accepted guess counts the game, even if the player closes the tab before opening the recap. Show the approved chart above the personal total and five photos. Show how many points above or below the day's mean the player scored. Include their score in the comparison.
-4. Reopening Daily resumes the current attempt or shows its completed recap with refreshed statistics. Offer Practice after completion. No public names, rankings, streaks or cross-device sync in this version.
+## Current integration boundary
 
-## Backend boundary
+Use feat/fullscreen-results as the integration branch. It contains the latest split view, zoom fixes and approved gallery. The curve is labeled sample data. The local build still draws random games and can restart on refresh. The SQLite experiment on feat/daily-recap-map provides test ideas only. Keep the existing local Firebase setup edits intact while reviewing the configuration with its owner.
 
-Keep Firebase Hosting for the Vite build. Use TypeScript callable Cloud Functions, Firestore Standard and Firebase Anonymous Auth. The Firebase SDK sends credentials directly to callables. The current Hosting catch-all can continue to serve the app. The local Firebase configuration currently covers Hosting only. Add Auth, Functions and Firestore emulators before testing. [Callable functions](https://firebase.google.com/docs/functions/callable)
+## Server contract and storage
 
-**Identity decision.** Anonymous Auth creates a technical account silently. Obtain it only when the player selects Daily. Reuse the persisted UID and derive ownership from the verified token. Clearing site data, private windows and other browsers can create fresh identities. Several people sharing a browser share one attempt. If even anonymous accounts are out of scope, use a random local identifier and describe the limit as browser-based and self-enforced. [Anonymous authentication](https://firebase.google.com/docs/auth/web/anonymous-auth)
+Use Firebase Hosting, TypeScript callable Functions, Firebase Anonymous Auth, App Check and Firestore Standard. Use the callable SDK directly. Enforce Auth, validate App Check and derive ownership from the verified UID. Firestore rules deny client access to challenge, attempt and aggregate documents. Use least-privilege service identities. [Callables](https://firebase.google.com/docs/functions/callable) · [App Check](https://firebase.google.com/docs/app-check/cloud-functions)
 
-**Integrity decision.** The browser currently loads answer coordinates. For Daily, keep the answer catalog and scoring authority in Functions. Return safe media metadata, then release a round's answer after submission. Audit the Vite catalog import, filenames, metadata and practice pool for answer leaks before claiming competitive integrity. The same public practice images can still be recognized. Casual comparisons are the target.
-
-## Firestore documents
-
-| Path | Fields and invariants |
+| Path | Fields and invariant |
 | --- | --- |
-| `days/{day}` | Pacific YYYY-MM-DD, catalog revision, scoring version, five distinct ordered round IDs, immutable camera coordinates and reveal data. One frozen challenge per day. |
-| `days/{day}/attempts/{uid}` | Active round, phase, server deadline, last accepted operation ID per round, up to five submitted pins or null values, server results, total, completion time and expiry. One document per identity per day. |
-| `days/{day}/stats/summary` | Completed count, sum, sum of squares and 25 integer bucket counts. Zero-initialize on first completion. No player IDs. |
+| `days/{YYYY-MM-DD}` | Immutable revision, ordered five IDs, scoring version, safe media descriptors, private camera coordinates and reveal metadata. Publish several days ahead with a create-only script. Alert when fewer than seven days remain. |
+| `days/{date}/attempts/{uid}` | Status, index, revision, deadline, accepted operation IDs, five or fewer pins and canonical results, total and expiry. One document per browser identity per day. |
+| `days/{date}/stats/summary` | Only completed count N, sum S, sum of squared totals Q and updatedAt. One transaction updates this and completes the attempt. |
 
-Use the server clock and America/Los_Angeles with calendar dates, including daylight saving changes. Create the challenge lazily on first access with a transaction. Pick the five IDs once before retryable writes and reuse the winning document on concurrent starts. Use the approved catalog for the selected release profile. Preserve old media URLs for active games across deployments.
+Use UTC timestamps for deadlines and a Pacific date key. Pin operations to the challenge revision. Keep versioned media available for the attempt lifetime. Exclude the private catalog, geotags, filenames revealing answers and answer-bearing metadata from public build artifacts. Fetch each round's safe media only as needed. Never send future answers. A missing challenge shows a retry state and triggers an operator alert.
 
-A game started before midnight keeps its original challenge and gets a 15-minute grace period after midnight. The next date opens independently. Reject new starts for prior days and reject unfinished submissions after grace. Preserve completed receipts for retries. Pending attempts never enter the distribution.
-
-## Callable contracts
-
-Every operation authenticates the caller. Reject unexpected fields, invalid dates, stale rounds and out-of-bounds or nonfinite coordinates. The client never supplies a UID, an answer, elapsed time or points.
-
-| Operation | Inputs | Server behavior |
+| Function | Input | Response and invariants |
 | --- | --- | --- |
-| `getDaily` | Optional prior day for resuming an existing attempt | Return day, revision, current phase, safe photo references, deadline if running and previously earned results. Return today's summary only to a completed caller. No attempt consumed by opening the menu. |
-| `beginRound` | day, round index, revision | After media readiness, create the first attempt or advance from the preceding reveal. Set deadline once. Duplicate calls return the same deadline. |
-| `submitRound` | day, index, operation ID, pin or null | Read challenge and caller's attempt. Validate phase and deadline, calculate distance and score, record result and return reveal. On round five atomically update the summary and mark complete. Return the committed recap and distribution. |
+| `getDaily` | Current authenticated session | Server time, day, resetAt, revision, status, safe current media, accepted results and active deadline. Completed callers also receive the summary. Opening the page consumes no guess. |
+| `beginRound` | day, revision, index 0–4 | After media and map readiness, create or advance the attempt. Deadline is the earlier of server time + 120 seconds and resetAt. Repeated calls return the original deadline. |
+| `submitRound` | day, revision, index, operationId, pin or null | Accept one finite in-bounds pin or timeout. Return canonical result, next safe media or completed recap with summary. Reject client-supplied scores and identity fields. |
 
-Use indices 0–4. A repeated submission returns the stored result. For a conflicting second pin, keep the first committed result and return a conflict with the canonical state. On page reload, fetch server state before enabling controls. Keep the same operation ID through retries. If the first response is lost, the transaction still counts exactly once. Firestore may rerun a transaction, so keep network calls and UI effects outside it. [Transactions](https://firebase.google.com/docs/firestore/manage-data/transactions)
+- Server owns sequence, time and scoring. Share the existing pure distance and scoring logic with the client and verify parity with Leaflet. Round to whole meters. Through 20 m award 1,000, then subtract one per additional meter to zero. Use the starting camera for walks.
+- Pending pins stay local. At timeout send the last pin or null. Proposed allowance for network delay is five seconds for ordinary timeouts only, capped at midnight. This permits a small amount of late editing. After that, finalize a missed round as zero on the next same-day request. Start the next timer only after readiness. A disconnected client can lose its last unsent pin.
+- Store operation ID and payload locally before sending. Retry the same operation with capped backoff. Within a Firestore transaction read the attempt, validate order, read the summary when finalizing and write both together. Repeated operations return their stored result. Conflicting submissions return the already accepted state. A retry of an already completed final operation after midnight can read its receipt without adding a score. Treat transaction callbacks as repeatable and keep external effects outside. [Transactions](https://firebase.google.com/docs/firestore/manage-data/transactions)
+- On reconnect, focus after the deadline, or midnight, reconcile with server state. Share completion signals across tabs. Keep active media and the current guess available during transient errors. If the backend is unavailable, display cached results with their timestamp or a retry prompt. Never issue a fresh local game.
 
-**Timer trade-off.** For casual play, submit the last local pin at expiry and accept up to five seconds of network delay based on server receipt time. Beyond that window, finalize as no guess on the next request. A disconnected browser can lose a pin. A player could use the grace period or inspect media before readiness. Strict enforcement would require recording pin changes and managing media delivery server-side. Avoid those extra writes for the first version. If the service is unavailable, preserve the pending submission for retry, explain the deadline and offer a separate Practice game. Never present sample statistics as live.
+## Curve and caching
 
-## Statistics and chart
+For total x, increment N by one, S by x and Q by x². Calculate mean = S/N and population deviation = √max(0, Q/N − mean²). Include the current finish. Use full precision for comparisons and round only for display. A check with 0, 2,500 and 5,000 should yield mean 2,500 and deviation 2,041.24.
 
-Use the existing score function in src/game/scoring.ts. Share one distance implementation across the game and backend, with parity checks against the current Leaflet results. Round meters once. Award 1,000 points within 20 m, then subtract one point per additional meter down to zero. Walk answers use the starting camera. Five rounds yield an integer total from 0 through 5,000.
+Draw a **fitted normal curve** on the 0–5,000 axis with a subtle mean line and gold marker at the exact score. Use relative height exp(−0.5 × ((x − mean)/deviation)²). Include the mean in the sampled points for narrow curves. This describes a model of the spread. Avoid percentile claims, observed frequency labels, bins and histogram storage. Proposed early-day policy follows.
 
-For each newly completed total x, increment N, S by x, Q by x² and bucket min(24, floor(x / 200)). The final bucket includes 5,000. Compute the following before rounding for display.
+| Condition | Display |
+| --- | --- |
+| Zero or unavailable | Personal results and a pending or retry message |
+| 1–9 completions | Count and mean, with an early-results note |
+| 10+ with zero spread | Single common score marker and zero deviation |
+| 10+ with positive spread | Curve, count, mean, deviation, and signed personal difference |
 
-- Mean = S / N.
-- Population standard deviation = √max(0, Q / N − mean²).
-- Personal difference = x − mean. Optionally show standard deviations from the mean in a tooltip when deviation is positive.
-- Bars show actual counts. For a fitted line on the count axis use expected counts per 200-point interval from the fitted normal distribution. Label it as a fit. Keep the observed histogram visible even when scores are skewed. Highlight the player's bucket in gold.
-- At zero completions show an empty state. Below ten completions show count and mean with an early-results message. At ten or more show the histogram and deviation, adding the line only for nonzero spread. Ten is a proposed presentation threshold, not a statistical guarantee. Suppress tiny-group details if stronger privacy is needed.
+| Cache | Policy |
+| --- | --- |
+| Hosting | Hash JS, CSS, fonts, campus GeoJSON and reviewed media. Cache versioned assets for one year with immutable. Revalidate HTML and unversioned paths. Use compression and verify response headers. Prefetch only the next safe photo. |
+| Function memory | Cache immutable day documents by date and environment per warm instance. Deduplicate simultaneous loads, expire at reset, evict old keys and retry failed loads. A cold instance loads from Firestore. |
+| Browser | Cache completed personal results per project, UID, date and revision through reset. Retain a timestamped aggregate snapshot for five minutes, capped at reset. Use the fifth response immediately. Reopen within that window makes zero additional stats calls. After expiry refresh once on reopen. Collapse concurrent requests. On failure display the timestamp. |
+| Live attempts | Use local timer ticks and pin movement. Reconcile on resume and enforce deadlines and deduplication in transactions. Never serve personal responses through a shared CDN. No per-second polling, live listeners or scheduled midnight reset writes. |
 
-Use a snapshot on completion and refresh on recap reopen. Avoid continuous listeners. The mean and spread come from S and Q so the display stays exact even with coarse bars. The summary cannot provide exact percentiles. Defer them.
+## Cost model
 
-**Reference check.** Scores 0, 2,500 and 5,000 give a mean of 2,500 and population deviation of 2,041.24. Buckets 0, 12 and 24 each have one entry. A retry of the last game must leave N at three.
+A successful fresh game makes one lookup, five starts and five submissions. With warm challenge caches, each call reads one attempt and the final submission reads one summary. Each start and submission writes one attempt, plus one summary write. The following estimates exclude retries, cold challenge reads, reopens, cleanup, authentication, storage, bandwidth and compute.
 
-## Access, cost and deployment
+| Completed games/day | Reads/day | Writes/day | Calls/30 days |
+| ---: | ---: | ---: | ---: |
+| 100 | 1,200 | 1,100 | 33,000 |
+| 1,000 | 12,000 | 11,000 | 330,000 |
+| 2,000 | 24,000 | 22,000 | 660,000 |
 
-- Deny direct browser reads and writes to all three collections. Functions use a dedicated service identity with limited access. Require Auth and enforce App Check after checking staging traffic. Bound request sizes, per-identity request rates and function instance count. Discard raw pins and attempt records after a proposed seven days using an expiry policy. Retain aggregate totals. Review anonymous identity cleanup separately. [App Check enforcement](https://firebase.google.com/docs/app-check/cloud-functions)
-- Start with one summary document per day. Load-test simultaneous finishes and monitor transaction retries. If contention becomes material, assign each attempt to one stable summary shard and combine the small set of shards on reads.
-- For one full game budget one initial lookup, five starts and five submissions. Assuming two document reads per call plus one summary read on completion, that is about 23 reads, 11 writes and 11 calls. At 1,000 games/day this is about 23,000 reads, 11,000 writes and 330,000 calls per 30 days. Excludes challenge creation, reopens, retries, cleanup, abuse, compute, bandwidth and storage.
-- Firebase lists 50,000 Firestore Standard reads/day, 20,000 writes/day and 2 million Functions invocations/month at no charge within the applicable allowances. Functions deployment requires Blaze billing. Check actual hosting traffic, compute and paid services separately. Configure budget alerts before staging. [Pricing](https://firebase.google.com/pricing) · [Functions deployment](https://firebase.google.com/docs/functions/get-started) · [Cost controls](https://firebase.google.com/docs/projects/billing/avoid-surprise-bills)
-- Use an isolated staging project with explicit project selection. Hosting preview URLs can use real project backends. The local default project alias points to aggieguessr. Keep emulator builds wired to local services and test that a staging game cannot populate production. [Hosting previews](https://firebase.google.com/docs/hosting/test-preview-deploy)
+The published allowances include 50,000 Firestore Standard reads/day, 20,000 writes/day and 2 million function invocations/month. Deployment of Functions requires Blaze. At 2,000 daily completions the modeled writes exceed the allowance. Profile actual cold starts, abandoned games, image transfer and transaction retries in staging. Set budget alerts and instance limits, rate-limit repeated calls and keep a single summary document until measured contention warrants shards. Proposed retention is seven days for attempts and pins, with separate anonymous identity cleanup and longer aggregate retention. Account for deletion costs. [Pricing](https://firebase.google.com/pricing) · [Blaze requirement](https://firebase.google.com/docs/functions/get-started) · [Cost controls](https://firebase.google.com/docs/projects/billing/avoid-surprise-bills)
 
-## Implementation sequence and acceptance
+## Agent briefs and delivery order
 
-1. **Contracts and math.** Extract a pure shared scoring module and daily summary reducer. Test bin boundaries, zero spread, all-timeout games, rounding and Pacific rollover. Reuse cases from feat/daily-recap-map, whose SQLite prototype accepts client totals, counts replays and uses ten bins.
-2. **First complete flow in emulators.** Add Functions, rules and explicit local SDK connections. Complete one five-photo daily game from the existing UI through the three calls. Verify one attempt, one summary increment and the correct personal total. Keep Practice available with Firebase offline.
-3. **Recovery and concurrency.** Run two browsers against the same challenge. Test refresh, simultaneous tabs, late submits, old revisions, lost responses, concurrent finishes, midnight and direct database access. Assert the sum of bins equals the number of distinct completed attempts. Compare stored totals with a full recomputation in the test database.
-4. **Results UI.** Port the gallery and chart from feat/fullscreen-results onto current main, replacing example data and midpoint calculations. Keep the split map, zoom changes and round review. Test the early, unavailable, identical-score and populated chart states at desktop and mobile widths.
-5. **Staging gate.** Run type checks, existing unit and browser suites, emulator integration tests and a concurrent completion test. Verify access rules, billing alerts, retention and production content. Release behind a Daily feature flag. Turning it off routes new games to Practice while allowing active daily attempts to finish.
+The lead approves contracts, owns shared configuration and integrates focused commits. Every worker reads project instructions, states file ownership and reports PASS, ISSUES or BLOCKED with commands and evidence. Each capability owner delivers its handler, storage operations, tests and documentation together.
 
-The release build currently expects eight photos and two walks. The local fixture has seven photos. The emulator milestone can use those fixtures. Before public launch either supply the release catalog or approve a photo-only release and adjust the validation, sampler and help copy together.
+| Owner | Exclusive files | Acceptance |
+| --- | --- | --- |
+| Lead / architect | shared/daily.ts, src/contracts/, package manifests, lockfiles, firebase.json, integration and release record | Freeze request types, codes, clock and version semantics. Connect all emulators. Verify build artifacts and branch integration. |
+| Firebase foundation | functions/src/platform/, functions/src/index.ts, firestore.rules, tests/rules/ | Validate Auth, App Check and input limits. Deny direct access. Establish staging isolation and cost controls. |
+| Challenge publishing | functions/src/challenge/, scripts/publish-daily.ts, scripts/export-public-media.ts | Create-only dates, fixed order, safe media, warm cache and expiry. Two clients receive identical questions across regions. |
+| Attempts and scoring | functions/src/attempts/, shared/scoring.ts | Own all three callables, attempt transaction and timeout recovery. Prove race, retry, stale-date and refresh behavior. |
+| Statistics | functions/src/statistics/ | Supply pure aggregate math and a transaction helper called by attempts. Verify exact moments, edge cases and concurrent completion counts. |
+| Gameplay frontend | src/App.tsx, src/game/, src/daily/, src/screens/Home.tsx | Replace random start and replay with server state. Preserve split map and timer. Implement local caching, resume and next-day transitions. |
+| Results design and frontend | src/screens/Results.tsx, results.css, Recap.tsx, RevealPanel.tsx and component tests | Replace sample data with the snapshot. Cover all curve states, accessible chart text, gallery, sharing and return to results. |
+| Verification / QA | e2e/, tests/integration/, load-test scripts | Verify real emulator traffic, responsive gameplay, concurrent tabs, midnight, retries, cache counts and absence of answer data in the public bundle. |
+
+Dependency graph
+
+```text
+Lead contracts + emulator setup
+  ├─ Foundation + publishing + aggregate math (parallel)
+  ├─ Gameplay and results against typed fixtures (parallel)
+  └─ Attempts integrate publishing, platform and aggregate helper
+        ↓
+One real five-round emulator game → failure and cost tests → staging → release
+```
+
+1. **Contract checkpoint.** Freeze ownership and use demo project IDs for local Auth, Functions, Firestore and Hosting. Verify local traffic cannot hit production. Review existing uncommitted Firebase files before adoption.
+2. **Vertical slice.** Two emulator browsers play the same five photos. Finish once, review, refresh and confirm one completion. A second UID produces a second completion. Confirm the chart uses the server response.
+3. **Hardening.** Test simultaneous starts, duplicate final requests, loss of the final response, out-of-order guesses, expired media, timer and tab suspension, Pacific daylight saving boundaries, stale caches, invalid credentials and direct Firestore access. Simulate 100 simultaneous finishes. Compare N, S and Q with a recomputation, measure retries and record actual reads/writes. Verify ten reopenings inside the cache window trigger zero extra stats calls.
+4. **Release gate.** Run type checks, unit tests, browser tests, emulator integration and load tests. Use a distinct staging Firebase project because Hosting preview URLs can reach real services. Verify billing alerts, headers and app integrity. Resolve the existing release catalog gate of eight photos and two walks or explicitly approve a five-photo-only release profile. Roll back by pausing new starts, preserving receipts and allowing existing games to finish before midnight. [Hosting previews](https://firebase.google.com/docs/hosting/test-preview-deploy)
