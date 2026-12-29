@@ -629,23 +629,16 @@ summary:focus-visible,
   color: var(--color-text-on-hud-muted);
 }
 
-/* Expand / collapse toggle button */
+/* Switch between the photo and map. */
 .game-hud__expand-btn {
   position: fixed;
   right: var(--hud-edge);
-  bottom: calc(
-    var(--hud-edge) + var(--dock-prompt-offset) + var(--map-compact-height) +
-      var(--space-2)
-  );
+  bottom: var(--hud-edge);
   z-index: var(--z-hud-over-map);
   min-height: 2.25rem;
   padding: 0 var(--space-3);
   font-size: var(--text-xs);
   border-radius: var(--radius-sm);
-}
-
-.game-hud[data-phase='revealed']:not([data-expanded='true']) .game-hud__expand-btn {
-  bottom: calc(var(--hud-edge) + var(--map-compact-height) + var(--space-2));
 }
 
 .game-hud[data-expanded='true'] .game-hud__expand-btn {
@@ -889,10 +882,6 @@ summary:focus-visible,
     height: var(--map-compact-height);
   }
 
-  .game-hud[data-phase='revealed']:not([data-expanded='true']) .game-hud__expand-btn {
-    bottom: calc(var(--hud-edge) + var(--map-compact-height) + var(--space-2));
-  }
-
   /* Place reveal panel cleanly left of compact map on shorter laptops */
   .game-stage:not([data-expanded='true']) .reveal-panel {
     right: calc(var(--hud-edge) + var(--map-compact-width) + var(--space-3));
@@ -942,13 +931,6 @@ summary:focus-visible,
     gap: 0.375rem;
   }
 
-  .game-hud__expand-btn {
-    bottom: calc(
-      var(--hud-edge) + var(--dock-prompt-offset) + var(--map-compact-height) +
-        var(--space-2)
-    );
-  }
-
 }
 
 /* ── Very Narrow Viewports (≤ 640px CSS px) ──────────────────────── */
@@ -981,10 +963,6 @@ summary:focus-visible,
     height: clamp(8.5rem, 30svh, 11.25rem);
   }
 
-  .game-hud[data-phase='revealed']:not([data-expanded='true']) .game-hud__expand-btn {
-    top: calc(var(--hud-edge) + 3.5rem + clamp(8.5rem, 30svh, 11.25rem) + var(--space-2));
-    bottom: auto;
-  }
 }
 
 /* ── Reduced Motion ──────────────────────────────────────────────── */
@@ -1266,4 +1244,19 @@ summary:focus-visible,
   .reveal-confetti {
     display: none;
   }
+}
+
+/* Keep Leaflet sized and mounted so switching views preserves the camera and pin. */
+.map-dock[data-hidden='true'] {
+  visibility: hidden;
+  pointer-events: none;
+}
+.game-hud[data-phase='revealed']:not([data-expanded='true']) .game-hud__expand-btn {
+  top: var(--hud-edge);
+  bottom: auto;
+}
+.game-hud:not([data-expanded='true']) .game-hud__expand-btn.btn-primary {
+  min-height: var(--control-size);
+  padding-inline: var(--space-4);
+  font-size: var(--text-sm);
 }

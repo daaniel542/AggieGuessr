@@ -922,7 +922,7 @@ export function CampusMap({
   useEffect(() => {
     if (!expanded || phase === 'recap') return
     const handleKeyDown = (ev: KeyboardEvent) => {
-      if (ev.key === 'Escape') {
+      if (ev.key === 'Escape' && !wrapperRef.current?.closest('[inert]')) {
         ev.preventDefault()
         onToggleExpandedRef.current(false)
         window.requestAnimationFrame(() => {

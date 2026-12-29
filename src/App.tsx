@@ -399,16 +399,19 @@ export function App() {
 
         <section
           className="map-dock"
-          data-expanded={effectiveMapExpanded ? 'true' : 'false'}
+          id="round-campus-map"
+          data-expanded="true"
           data-phase={state.phase}
-          aria-label={effectiveMapExpanded ? 'Expanded campus map' : 'Campus map'}
+          data-hidden={!effectiveMapExpanded}
+          inert={!effectiveMapExpanded}
+          aria-label="Campus map"
         >
           <div className="map-dock__frame">
             <CampusMap
               bounds={catalog.bounds}
               phase={state.phase}
               roundToken={state.roundToken}
-              expanded={effectiveMapExpanded}
+              expanded
               onToggleExpanded={handleToggleMapExpanded}
               guessPoint={state.guessPoint}
               revealResult={revealResult}
