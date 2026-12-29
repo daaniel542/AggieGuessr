@@ -1,4 +1,8 @@
 import type { RefObject } from 'react'
+import type {
+  DailyAttemptStatus,
+  DailyStatsSummary,
+} from '../../shared/daily'
 import type { Asset, Credit, Round } from './catalog'
 import type { AppError, Phase, RoundResult } from './game'
 import type { Bounds, Point } from './geo'
@@ -48,6 +52,15 @@ export interface HomeProps {
   readonly onStart: () => void
   readonly loadError?: string | null
   readonly onRetry?: () => void
+  readonly dailyStatus?: DailyAttemptStatus
+  readonly dailyDay?: string | null
+  readonly resetAtMs?: number | null
+  readonly serverTimeMs?: number | null
+  readonly isBusy?: boolean
+  readonly completedRounds?: number
+  readonly totalScore?: number | null
+  readonly maxScore?: number | null
+  readonly statusMessage?: string | null
 }
 
 export interface GameHudProps {
@@ -97,4 +110,10 @@ export interface RecapProps {
   readonly totalScore: number
   readonly maxScore: number
   readonly credits: readonly CreditEntry[]
+  readonly stats?: DailyStatsSummary | null
+  readonly statsState?: 'ready' | 'loading' | 'unavailable' | 'sample'
+  readonly statsUpdatedAtMs?: number | null
+  readonly resetAtMs?: number | null
+  readonly day?: string | null
+  readonly onRetryStats?: () => void
 }

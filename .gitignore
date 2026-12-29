@@ -31,3 +31,10 @@ playwright-report/
 test-results/
 content/originals/
 .gstack/
+
+# Firebase
+.firebase/
+firebase-debug.log*
+firestore-debug.log*
+ui-debug.log*
+functions/lib/
