@@ -1,8 +1,9 @@
-import type {
-  DocumentData,
-  DocumentReference,
-  Firestore,
-  Transaction,
+import {
+  Timestamp,
+  type DocumentData,
+  type DocumentReference,
+  type Firestore,
+  type Transaction,
 } from 'firebase-admin/firestore'
 import {
   ATTEMPT_RETENTION_DAYS,
@@ -79,6 +80,21 @@ export function getAttemptDocRef(
 
 function computeExpiresAtMs(resetAtMs: number): number {
   return resetAtMs + ATTEMPT_RETENTION_DAYS * MS_PER_DAY
+}
+
+function withExpiryTimestamp(
+  attempt: StoredAttemptDoc,
+): StoredAttemptDoc & { readonly expiresAt: Timestamp } {
+  return {
+    ...attempt,
+    expiresAt: Timestamp.fromMillis(attempt.expiresAtMs),
+  }
+}
+
+function calendarDayDiff(earlierDay: DailyDateKey, laterDay: DailyDateKey): number {
+  const [y1, m1, d1] = earlierDay.split('-').map(Number)
+  const [y2, m2, d2] = laterDay.split('-').map(Number)
+  return (Date.UTC(y2, m2 - 1, d2) - Date.UTC(y1, m1 - 1, d1)) / MS_PER_DAY
 }
 
 function effectiveGraceCutoffMs(deadlineMs: number, resetAtMs: number): number {
@@ -169,7 +185,7 @@ function buildGetDailyResponse(
       status: 'not_started',
       currentIndex: 0,
       currentDeadlineMs: null,
-      currentMedia: null,
+      currentMedia: safeMediaForRound(challenge, 0),
       results: [],
       totalScore: 0,
       stats: null,
@@ -264,7 +280,7 @@ async function finalizeExpiredRoundInTransaction(
     expiresAtMs: computeExpiresAtMs(resetAtMs),
   }
 
-  tx.set(attemptRef, updatedAttempt)
+  tx.set(attemptRef, withExpiryTimestamp(updatedAttempt))
 
   const stats = isFinalRound
     ? writeStatsIncrementInTransaction(tx, db, day, existingStats, totalScore, nowMs)
@@ -417,7 +433,7 @@ export async function handleBeginRound(
         updatedAtMs: nowMs,
         expiresAtMs: computeExpiresAtMs(resetAtMs),
       }
-      tx.set(attemptRef, created)
+      tx.set(attemptRef, withExpiryTimestamp(created))
 
       return {
         serverTimeMs: nowMs,
@@ -499,7 +515,7 @@ export async function handleBeginRound(
       updatedAtMs: nowMs,
       expiresAtMs: computeExpiresAtMs(resetAtMs),
     }
-    tx.set(attemptRef, updated)
+    tx.set(attemptRef, withExpiryTimestamp(updated))
 
     return {
       serverTimeMs: nowMs,
@@ -532,40 +548,44 @@ export async function handleSubmitRound(
   const serverDay = getPacificDateKey(nowMs)
   const resetAtMs = getNextPacificMidnightMs(nowMs)
 
-  // Post-midnight receipt rule: allow replaying an already-accepted operation
-  // from a previous day without mutating any attempt or statistics document.
+  // Post-midnight receipt rule: only allow replaying an already-accepted
+  // operation from yesterday (the immediately preceding calendar day) without
+  // mutating any attempt or statistics document. Reject future dates and older
+  // past dates immediately without touching Firestore.
   if (shape.day !== serverDay) {
-    const attemptSnap = await getAttemptDocRef(db, shape.day, uid).get()
-    if (attemptSnap.exists) {
-      const existing = attemptSnap.data() as StoredAttemptDoc
-      const receipt = existing.acceptedOperations[shape.operationId]
-      if (receipt !== undefined) {
-        if (shape.revision !== existing.revision) {
-          throw new DailyDomainError(
-            'stale_revision',
-            'The submitted revision does not match the stored attempt.',
-            { serverTimeMs: nowMs, day: shape.day, resetAtMs, retryable: false },
-          )
-        }
-        const stats =
-          existing.status === 'completed'
-            ? await readStatsSummary(db, shape.day)
-            : null
-        return {
-          serverTimeMs: nowMs,
-          day: shape.day,
-          resetAtMs,
-          revision: existing.revision,
-          status: existing.status,
-          acceptedOperationId: shape.operationId,
-          idempotentReplay: true,
-          conflict: false,
-          result: receipt,
-          results: existing.results,
-          nextIndex: existing.currentIndex,
-          nextMedia: null,
-          totalScore: existing.totalScore,
-          stats,
+    if (calendarDayDiff(shape.day, serverDay) === 1) {
+      const attemptSnap = await getAttemptDocRef(db, shape.day, uid).get()
+      if (attemptSnap.exists) {
+        const existing = attemptSnap.data() as StoredAttemptDoc
+        const receipt = existing.acceptedOperations[shape.operationId]
+        if (receipt !== undefined) {
+          if (shape.revision !== existing.revision) {
+            throw new DailyDomainError(
+              'stale_revision',
+              'The submitted revision does not match the stored attempt.',
+              { serverTimeMs: nowMs, day: shape.day, resetAtMs, retryable: false },
+            )
+          }
+          const stats =
+            existing.status === 'completed'
+              ? await readStatsSummary(db, shape.day)
+              : null
+          return {
+            serverTimeMs: nowMs,
+            day: shape.day,
+            resetAtMs,
+            revision: existing.revision,
+            status: existing.status,
+            acceptedOperationId: shape.operationId,
+            idempotentReplay: true,
+            conflict: false,
+            result: receipt,
+            results: existing.results,
+            nextIndex: existing.currentIndex,
+            nextMedia: null,
+            totalScore: existing.totalScore,
+            stats,
+          }
         }
       }
     }
@@ -748,7 +768,7 @@ export async function handleSubmitRound(
       expiresAtMs: computeExpiresAtMs(resetAtMs),
     }
 
-    tx.set(attemptRef, updatedAttempt)
+    tx.set(attemptRef, withExpiryTimestamp(updatedAttempt))
 
     const stats = isFinalRound
       ? writeStatsIncrementInTransaction(tx, db, serverDay, existingStats, totalScore, nowMs)

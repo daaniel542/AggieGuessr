@@ -20,14 +20,23 @@ import {
   handleSubmitRound,
 } from './service.ts'
 
+const ENDPOINT_RATE_LIMITS = {
+  getDaily: 20,
+  beginRound: 10,
+  submitRound: 10,
+} as const
+
 export const getDaily = onCall<unknown, Promise<GetDailyResponse>>(
   DAILY_CALLABLE_OPTIONS,
   async (request) => {
     try {
-      const uid = assertAuthenticated(request)
       assertAppCheck(request)
+      const uid = assertAuthenticated(request)
       const nowMs = getServerNowMs()
-      assertRateLimit(`daily:${uid}`, { nowMs })
+      assertRateLimit(`daily:getDaily:${uid}`, {
+        nowMs,
+        maxRequests: ENDPOINT_RATE_LIMITS.getDaily,
+      })
       return await handleGetDaily(
         {
           db: getDb(),
@@ -47,10 +56,13 @@ export const beginRound = onCall<unknown, Promise<BeginRoundResponse>>(
   DAILY_CALLABLE_OPTIONS,
   async (request) => {
     try {
-      const uid = assertAuthenticated(request)
       assertAppCheck(request)
+      const uid = assertAuthenticated(request)
       const nowMs = getServerNowMs()
-      assertRateLimit(`daily:${uid}`, { nowMs })
+      assertRateLimit(`daily:beginRound:${uid}`, {
+        nowMs,
+        maxRequests: ENDPOINT_RATE_LIMITS.beginRound,
+      })
       return await handleBeginRound(
         {
           db: getDb(),
@@ -70,10 +82,13 @@ export const submitRound = onCall<unknown, Promise<SubmitRoundResponse>>(
   DAILY_CALLABLE_OPTIONS,
   async (request) => {
     try {
-      const uid = assertAuthenticated(request)
       assertAppCheck(request)
+      const uid = assertAuthenticated(request)
       const nowMs = getServerNowMs()
-      assertRateLimit(`daily:${uid}`, { nowMs })
+      assertRateLimit(`daily:submitRound:${uid}`, {
+        nowMs,
+        maxRequests: ENDPOINT_RATE_LIMITS.submitRound,
+      })
       return await handleSubmitRound(
         {
           db: getDb(),

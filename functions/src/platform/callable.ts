@@ -6,12 +6,24 @@ import type {
 } from 'firebase-functions/v2/https'
 import type { DailyErrorCode, DailyErrorDetails } from '../../../shared/daily.ts'
 
+function isLocalEmulatorRuntime(): boolean {
+  // The Functions emulator also populates K_SERVICE for v2 triggers.
+  return process.env.FUNCTIONS_EMULATOR === 'true' &&
+    process.env.GCLOUD_PROJECT === 'demo-aggieguessr'
+}
+
+const isLocalEmulator = isLocalEmulatorRuntime()
+
 export const DAILY_CALLABLE_OPTIONS: CallableOptions = {
   region: 'us-west1',
-  maxInstances: 10,
+  maxInstances: 5,
   concurrency: 80,
-  enforceAppCheck: process.env.FUNCTIONS_EMULATOR !== 'true',
-  cors: true,
+  timeoutSeconds: 15,
+  memory: '512MiB',
+  enforceAppCheck: !isLocalEmulator,
+  cors: isLocalEmulator
+    ? true
+    : ['https://aggieguessr.web.app', 'https://aggieguessr.firebaseapp.com'],
 }
 
 const DAILY_ERROR_TO_HTTPS_CODE: Readonly<Record<DailyErrorCode, FunctionsErrorCode>> = {
@@ -86,7 +98,7 @@ export function assertAuthenticated(request: CallableRequest<unknown>): string {
  * Enforces a verified App Check token unless running in the local Functions emulator.
  */
 export function assertAppCheck(request: CallableRequest<unknown>): void {
-  if (process.env.FUNCTIONS_EMULATOR === 'true') {
+  if (isLocalEmulatorRuntime()) {
     return
   }
   const appId = request.app?.appId

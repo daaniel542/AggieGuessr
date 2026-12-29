@@ -1,4 +1,4 @@
-import type { Firestore } from 'firebase-admin/firestore'
+import { Timestamp, type Firestore } from 'firebase-admin/firestore'
 import { beforeEach, describe, expect, it } from 'vitest'
 import {
   ATTEMPT_RETENTION_DAYS,
@@ -125,8 +125,22 @@ function createFakeFirestore() {
     transactions: 0,
   }
 
-  const clone = <T,>(value: T): T =>
-    value === undefined ? value : structuredClone(value)
+  const clone = <T,>(value: T): T => {
+    if (value instanceof Timestamp) {
+      return Timestamp.fromMillis(value.toMillis()) as T
+    }
+    if (Array.isArray(value)) {
+      return value.map((item) => clone(item)) as T
+    }
+    if (value !== null && typeof value === 'object') {
+      const copy: Record<string, unknown> = {}
+      for (const [key, entry] of Object.entries(value)) {
+        copy[key] = clone(entry)
+      }
+      return copy as T
+    }
+    return value
+  }
 
   const makeDocRef = (path: string): FakeDocRef => ({
     path,
@@ -244,7 +258,7 @@ describe('attempts service', () => {
     const uid = 'player-one'
     let nowMs = NOON_MS
 
-    // 1. Initial getDaily creates no attempt and reveals no round media
+    // 1. Initial getDaily creates no attempt and supplies only safe first-round media
     const initial = await handleGetDaily(
       { db: fake.db, uid, nowMs, projectId: PROJECT_ID },
       {},
@@ -255,7 +269,8 @@ describe('attempts service', () => {
     expect(initial.status).toBe('not_started')
     expect(initial.currentIndex).toBe(0)
     expect(initial.currentDeadlineMs).toBeNull()
-    expect(initial.currentMedia).toBeNull()
+    expect(initial.currentMedia).not.toBeNull()
+    assertNoLeakInMediaOrThrow(initial.currentMedia, 1)
     expect(initial.results).toEqual([])
     expect(initial.totalScore).toBe(0)
     expect(initial.stats).toBeNull()
@@ -357,13 +372,14 @@ describe('attempts service', () => {
     expect(after.stats?.sum).toBe(expectedTotal)
     expect(after.stats?.sumSquares).toBe(expectedTotal * expectedTotal)
 
-    // Attempt document has expected retention expiry
-    const storedAttempt = fake.getRaw<StoredAttemptDoc>(
+    // Attempt document has expected retention expiry and Firestore TTL Timestamp
+    const storedAttempt = fake.getRaw<StoredAttemptDoc & { expiresAt?: Timestamp }>(
       getAttemptDocRef(fake.db, TEST_DAY, uid).path,
     )
-    expect(storedAttempt?.expiresAtMs).toBe(
-      NEXT_MIDNIGHT_MS + ATTEMPT_RETENTION_DAYS * 86_400_000,
-    )
+    const expectedExpiresAtMs = NEXT_MIDNIGHT_MS + ATTEMPT_RETENTION_DAYS * 86_400_000
+    expect(storedAttempt?.expiresAtMs).toBe(expectedExpiresAtMs)
+    expect(storedAttempt?.expiresAt).toBeInstanceOf(Timestamp)
+    expect(storedAttempt?.expiresAt?.toMillis()).toBe(expectedExpiresAtMs)
 
     // beginRound on completed attempt throws attempt_completed
     await expectDomainError(
@@ -529,6 +545,41 @@ describe('attempts service', () => {
       ),
       'stale_day',
     )
+
+    // Out-of-window days (future and 2+ days ago) are rejected with 0 Firestore reads/writes
+    const readsBeforeOow = fake.counts.reads
+    const writesBeforeOow = fake.counts.writes
+
+    await expectDomainError(
+      handleSubmitRound(
+        { db: fake.db, uid, nowMs: afterMidnightMs, projectId: PROJECT_ID },
+        {
+          day: '2026-06-17',
+          revision: TEST_REVISION,
+          index: 0,
+          operationId: 'op-future-day-rejected',
+          pin: ROUND_POINTS[0],
+        },
+      ),
+      'stale_day',
+    )
+
+    await expectDomainError(
+      handleSubmitRound(
+        { db: fake.db, uid, nowMs: afterMidnightMs, projectId: PROJECT_ID },
+        {
+          day: '2026-06-14',
+          revision: TEST_REVISION,
+          index: 0,
+          operationId: 'op-old-day-rejected',
+          pin: ROUND_POINTS[0],
+        },
+      ),
+      'stale_day',
+    )
+
+    expect(fake.counts.reads).toBe(readsBeforeOow)
+    expect(fake.counts.writes).toBe(writesBeforeOow)
   })
 
   it('returns conflict: true on conflicting submitRound without modifying stats', async () => {
@@ -611,13 +662,14 @@ describe('attempts service', () => {
   it('rejects out-of-order rounds, stale revisions, missing challenges, and out-of-bounds pins', async () => {
     const fake = createFakeFirestore()
 
-    // Missing challenge
+    // Missing challenge (also populates the short-lived negative cache)
     await expectDomainError(
       handleGetDaily({ db: fake.db, uid: 'u1', nowMs: NOON_MS, projectId: PROJECT_ID }, {}),
       'challenge_missing',
     )
 
     fake.seedChallenge(makeChallenge())
+    clearChallengeCacheForTests()
 
     // Stale revision
     await expectDomainError(

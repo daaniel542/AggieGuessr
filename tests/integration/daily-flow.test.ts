@@ -372,8 +372,10 @@ describe('daily-flow integration (mock transactional Firestore)', () => {
     )
     expect(initialA.status).toBe('not_started')
     expect(initialB.status).toBe('not_started')
-    expect(initialA.currentMedia).toBeNull()
-    expect(initialB.currentMedia).toBeNull()
+    expect(initialA.currentMedia).not.toBeNull()
+    expect(initialB.currentMedia).toEqual(initialA.currentMedia)
+    assertNoGuessingLeak(initialA, initialA.currentMedia, 0, TEST_DAY)
+    assertNoGuessingLeak(initialB, initialB.currentMedia, 0, TEST_DAY)
     expect(initialA.stats).toBeNull()
     expect(initialB.stats).toBeNull()
 

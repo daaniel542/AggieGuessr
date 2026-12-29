@@ -15,10 +15,11 @@ import {
 } from './types.ts'
 
 interface CacheEntry {
-  readonly challenge: StoredDailyChallenge
+  readonly challenge: StoredDailyChallenge | null
   readonly expiresAtMs: number
 }
 
+const NEGATIVE_CACHE_TTL_MS = 20_000
 const challengeCache = new Map<string, CacheEntry>()
 const inflightLoads = new Map<string, Promise<StoredDailyChallenge | null>>()
 
@@ -57,7 +58,8 @@ function addCalendarDays(day: DailyDateKey, offsetDays: number): DailyDateKey {
  * Loads an immutable daily challenge document with warm in-memory caching,
  * simultaneous in-flight request deduplication, and Pacific-midnight expiry.
  *
- * Missing (`null`) documents and failed reads are never cached.
+ * Missing (`null`) documents are negatively cached for `NEGATIVE_CACHE_TTL_MS`
+ * (capped at Pacific midnight) to prevent read storms; failed reads are never cached.
  */
 export async function loadDailyChallenge(
   db: Firestore,
@@ -93,10 +95,24 @@ export async function loadDailyChallenge(
     try {
       const snapshot = await db.collection(CHALLENGE_COLLECTION).doc(day).get()
       if (!snapshot.exists) {
+        const expiresAtMs = Math.min(
+          nowMs + NEGATIVE_CACHE_TTL_MS,
+          getNextPacificMidnightMs(nowMs),
+        )
+        if (nowMs < expiresAtMs) {
+          challengeCache.set(key, { challenge: null, expiresAtMs })
+        }
         return null
       }
       const data = snapshot.data() as StoredDailyChallenge | undefined
       if (!data) {
+        const expiresAtMs = Math.min(
+          nowMs + NEGATIVE_CACHE_TTL_MS,
+          getNextPacificMidnightMs(nowMs),
+        )
+        if (nowMs < expiresAtMs) {
+          challengeCache.set(key, { challenge: null, expiresAtMs })
+        }
         return null
       }
       const expiresAtMs = getNextPacificMidnightMs(nowMs)

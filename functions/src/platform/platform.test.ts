@@ -76,10 +76,13 @@ describe('platform/firebase', () => {
 
 describe('platform/callable', () => {
   const originalEmulator = process.env.FUNCTIONS_EMULATOR
+  const originalKService = process.env.K_SERVICE
+  const originalProject = process.env.GCLOUD_PROJECT
 
   beforeEach(() => {
     clearRateLimitsForTests()
     delete process.env.FUNCTIONS_EMULATOR
+    delete process.env.K_SERVICE
   })
 
   afterEach(() => {
@@ -89,14 +92,26 @@ describe('platform/callable', () => {
     } else {
       process.env.FUNCTIONS_EMULATOR = originalEmulator
     }
+    if (originalProject === undefined) delete process.env.GCLOUD_PROJECT
+    else process.env.GCLOUD_PROJECT = originalProject
+    if (originalKService === undefined) {
+      delete process.env.K_SERVICE
+    } else {
+      process.env.K_SERVICE = originalKService
+    }
   })
 
   it('exports expected DAILY_CALLABLE_OPTIONS defaults', () => {
     expect(DAILY_CALLABLE_OPTIONS.region).toBe('us-west1')
-    expect(DAILY_CALLABLE_OPTIONS.maxInstances).toBe(10)
+    expect(DAILY_CALLABLE_OPTIONS.maxInstances).toBe(5)
     expect(DAILY_CALLABLE_OPTIONS.concurrency).toBe(80)
-    expect(DAILY_CALLABLE_OPTIONS.cors).toBe(true)
-    expect(typeof DAILY_CALLABLE_OPTIONS.enforceAppCheck).toBe('boolean')
+    expect(DAILY_CALLABLE_OPTIONS.timeoutSeconds).toBe(15)
+    expect(DAILY_CALLABLE_OPTIONS.memory).toBe('512MiB')
+    expect(DAILY_CALLABLE_OPTIONS.cors).toEqual([
+      'https://aggieguessr.web.app',
+      'https://aggieguessr.firebaseapp.com',
+    ])
+    expect(DAILY_CALLABLE_OPTIONS.enforceAppCheck).toBe(true)
   })
 
   it('maps every DailyErrorCode to the expected HttpsError code with structured details', () => {
@@ -192,7 +207,34 @@ describe('platform/callable', () => {
     ).not.toThrow()
 
     process.env.FUNCTIONS_EMULATOR = 'true'
+    process.env.K_SERVICE = 'getdaily'
+    process.env.GCLOUD_PROJECT = 'demo-aggieguessr'
     expect(() => assertAppCheck(makeRequest())).not.toThrow()
+
+    process.env.GCLOUD_PROJECT = 'aggieguessr'
+    expect(() => assertAppCheck(makeRequest())).toThrowError(DailyDomainError)
+    try {
+      assertAppCheck(makeRequest())
+    } catch (error) {
+      expect((error as DailyDomainError).code).toBe('app_check_failed')
+    }
+  })
+
+  it('supports isolated per-endpoint rate limit buckets and limits', () => {
+    for (let i = 0; i < 10; i += 1) {
+      assertRateLimit('daily:submitRound:uid-1', { maxRequests: 10, nowMs: 1_000 + i })
+    }
+    expect(() =>
+      assertRateLimit('daily:submitRound:uid-1', { maxRequests: 10, nowMs: 1_020 }),
+    ).toThrowError(DailyDomainError)
+
+    // A separate endpoint key for the same uid keeps its own limit.
+    for (let i = 0; i < 20; i += 1) {
+      assertRateLimit('daily:getDaily:uid-1', { maxRequests: 20, nowMs: 1_000 + i })
+    }
+    expect(() =>
+      assertRateLimit('daily:getDaily:uid-1', { maxRequests: 20, nowMs: 1_025 }),
+    ).toThrowError(DailyDomainError)
   })
 
   it('enforces per-key sliding-window rate limits and evicts stale buckets', () => {

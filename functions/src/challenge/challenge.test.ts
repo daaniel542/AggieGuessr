@@ -401,8 +401,18 @@ describe('challenge store caching and runway', () => {
     expect(getChallengeCacheStats()).toEqual({ entries: 1, inflight: 0 })
   })
 
-  it('does not cache missing (null) challenge documents', async () => {
-    const { db, get } = makeMockDb({})
+  it('negatively caches missing (null) challenge documents for 20s and refetches after TTL', async () => {
+    let published = false
+    const challenge = makeChallenge('2026-12-29')
+    const { db, get } = makeMockDb(
+      {},
+      {
+        onGet: async () =>
+          published
+            ? { exists: true, data: () => challenge }
+            : { exists: false, data: () => undefined },
+      },
+    )
     const nowMs = Date.UTC(2026, 11, 29, 18, 0, 0)
 
     const first = await loadDailyChallenge(db, '2026-12-29', {
@@ -410,13 +420,35 @@ describe('challenge store caching and runway', () => {
       projectId: 'demo-aggieguessr',
     })
     const second = await loadDailyChallenge(db, '2026-12-29', {
-      nowMs,
+      nowMs: nowMs + 19_999,
       projectId: 'demo-aggieguessr',
     })
 
     expect(first).toBeNull()
     expect(second).toBeNull()
+    expect(get).toHaveBeenCalledTimes(1)
+    expect(getChallengeCacheStats()).toEqual({ entries: 1, inflight: 0 })
+
+    // Once TTL expires, re-fetches from Firestore and picks up the newly published challenge.
+    published = true
+    const afterTtl = await loadDailyChallenge(db, '2026-12-29', {
+      nowMs: nowMs + 20_000,
+      projectId: 'demo-aggieguessr',
+    })
+    expect(afterTtl).toEqual(challenge)
     expect(get).toHaveBeenCalledTimes(2)
+    expect(getChallengeCacheStats()).toEqual({ entries: 1, inflight: 0 })
+
+    // clearChallengeCacheForTests clears negative cache entries as well.
+    published = false
+    clearChallengeCacheForTests()
+    const missingAgain = await loadDailyChallenge(db, '2026-12-29', {
+      nowMs: nowMs + 21_000,
+      projectId: 'demo-aggieguessr',
+    })
+    expect(missingAgain).toBeNull()
+    expect(get).toHaveBeenCalledTimes(3)
+    clearChallengeCacheForTests()
     expect(getChallengeCacheStats()).toEqual({ entries: 0, inflight: 0 })
   })
 

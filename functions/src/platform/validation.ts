@@ -44,8 +44,8 @@ function assertAllowedKeys(
   allowedKeys: ReadonlySet<string>,
   label: string,
 ): void {
-  for (const key of Object.keys(record)) {
-    if (!allowedKeys.has(key)) {
+  for (const key in record) {
+    if (Object.prototype.hasOwnProperty.call(record, key) && !allowedKeys.has(key)) {
       throw invalidArgument(`Unexpected field "${key}" in ${label}.`)
     }
   }
