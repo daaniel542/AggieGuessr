@@ -562,11 +562,19 @@ export function CampusMap({
     if (size.x === 0 || size.y === 0) return
 
     const targetBounds = toLeafletBounds(boundsRef.current)
-    map.fitBounds(targetBounds, {
-      padding: expandedRef.current ? [40, 40] : [16, 16],
-      animate: false,
-      maxZoom: 16,
-    })
+    const padding = expandedRef.current ? 40 : 16
+    const overviewZoom = Math.min(16, map.getBoundsZoom(targetBounds, false, L.point(2 * padding, 2 * padding)))
+    let zoom = overviewZoom
+    if (!expandedRef.current && size.y > size.x) {
+      // A tall panel can use more of its height by showing central campus first.
+      const campusHeight = Math.abs(
+        map.project(targetBounds.getNorthEast(), overviewZoom).y -
+        map.project(targetBounds.getSouthWest(), overviewZoom).y,
+      )
+      const fillZoom = map.getScaleZoom((size.y - 2 * padding) / campusHeight, overviewZoom)
+      zoom = Math.max(overviewZoom, Math.min(16, overviewZoom + 1.5, fillZoom))
+    }
+    map.setView(targetBounds.getCenter(), zoom, { animate: false })
     fittedTokenRef.current = roundTokenRef.current
     renderLabels()
   }, [renderLabels])
@@ -754,8 +762,7 @@ export function CampusMap({
     revealLayerGroupRef.current = revealGroup
 
     if (el.clientWidth > 0 && el.clientHeight > 0) {
-      map.fitBounds(initialBounds, { padding: [16, 16], animate: false, maxZoom: 16 })
-      fittedTokenRef.current = roundTokenRef.current
+      fitCampusBounds()
     } else {
       map.setView(initialBounds.getCenter(), DEFAULT_MIN_ZOOM, { animate: false })
     }
@@ -825,7 +832,7 @@ export function CampusMap({
       guessMarkerRef.current = null
       canvasRendererRef.current = null
     }
-  }, [attemptPlacePin, loadGeoJson, renderLabels])
+  }, [attemptPlacePin, fitCampusBounds, loadGeoJson, renderLabels])
 
   // Keep maxBounds synced with validated catalog bounds
   useEffect(() => {
