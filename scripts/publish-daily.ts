@@ -151,6 +151,13 @@ interface CliOptions {
   readonly projectId: string
   readonly publishedBy: string
   readonly minRunway: number
+  readonly manifestPath?: string
+}
+
+interface ExportedMediaManifest {
+  readonly schemaVersion: 1
+  readonly version: string
+  readonly assets: Readonly<Record<string, string>>
 }
 
 const DEFAULT_SEED = 'aggieguessr-daily-v1'
@@ -177,6 +184,7 @@ function usage(): string {
     '  --project <id>          Firebase project ID (default: demo-aggieguessr)',
     '  --published-by <str>    Publisher identity recorded on docs (default: publish-daily-cli)',
     '  --min-runway <n>        Minimum days runway threshold before warning (default: 7)',
+    '  --manifest <path>       Optional asset-id -> opaque URL manifest from export-public-media.ts',
   ].join('\n')
 }
 
@@ -232,6 +240,8 @@ function parseCliArgs(argv: readonly string[]): CliOptions {
     throw new Error(`Invalid --min-runway value "${String(rawMinRunway)}". Expected a positive integer.`)
   }
 
+  const rawManifest = values.get('manifest')
+
   return {
     catalogPath: path.resolve(REPO_ROOT, catalogPath),
     startDay,
@@ -241,6 +251,7 @@ function parseCliArgs(argv: readonly string[]): CliOptions {
     projectId: values.get('project') ?? DEFAULT_PROJECT_ID,
     publishedBy: values.get('published-by') ?? DEFAULT_PUBLISHED_BY,
     minRunway,
+    ...(rawManifest ? { manifestPath: path.resolve(REPO_ROOT, rawManifest) } : {}),
   }
 }
 
@@ -374,6 +385,7 @@ function buildDailyChallenge(
   options: CliOptions,
   createdAtMs: number,
   sanitize: SanitizeModule,
+  manifestAssets?: Readonly<Record<string, string>>,
 ): StoredDailyChallenge {
   const sortedRounds = [...catalog.rounds].sort((a, b) => a.id.localeCompare(b.id))
   const selected = deterministicShuffle(sortedRounds, `${options.seed}:${day}`).slice(
@@ -410,12 +422,18 @@ function buildDailyChallenge(
       if (!asset) {
         throw new Error(`Round "${round.id}" references missing asset "${assetId}"`)
       }
-      if (!isValidMediaUrl(asset.url)) {
-        throw new Error(`Asset "${assetId}" has invalid media URL "${asset.url}"`)
+      const mappedUrl = manifestAssets ? manifestAssets[assetId] : asset.url
+      if (!mappedUrl) {
+        throw new Error(
+          `Asset "${assetId}" is missing from media manifest "${options.manifestPath ?? ''}"`,
+        )
+      }
+      if (!isValidMediaUrl(mappedUrl)) {
+        throw new Error(`Asset "${assetId}" has invalid media URL "${mappedUrl}"`)
       }
       assets[assetId] = {
         id: asset.id,
-        url: asset.url,
+        url: mappedUrl,
         kind: asset.kind,
         width: asset.width,
         height: asset.height,
@@ -567,9 +585,24 @@ async function main(): Promise<void> {
     )
   }
 
+  let manifestAssets: Readonly<Record<string, string>> | undefined
+  if (options.manifestPath) {
+    if (!fs.existsSync(options.manifestPath)) {
+      throw new Error(`Media manifest not found: "${options.manifestPath}"`)
+    }
+    const rawManifest = JSON.parse(
+      fs.readFileSync(options.manifestPath, 'utf8'),
+    ) as Partial<ExportedMediaManifest>
+    if (!rawManifest || typeof rawManifest.assets !== 'object' || rawManifest.assets === null) {
+      throw new Error(`Media manifest "${options.manifestPath}" is missing an "assets" map`)
+    }
+    manifestAssets = rawManifest.assets
+  }
+
   for (const asset of Object.values(catalog.assets)) {
-    if (!isValidMediaUrl(asset.url)) {
-      throw new Error(`Asset "${asset.id}" has invalid media URL "${asset.url}"`)
+    const resolvedUrl = manifestAssets ? manifestAssets[asset.id] : asset.url
+    if (resolvedUrl && !isValidMediaUrl(resolvedUrl)) {
+      throw new Error(`Asset "${asset.id}" has invalid media URL "${resolvedUrl}"`)
     }
   }
 
@@ -577,7 +610,7 @@ async function main(): Promise<void> {
   const planned: StoredDailyChallenge[] = []
   for (let offset = 0; offset < options.days; offset += 1) {
     const day = addCalendarDays(options.startDay, offset)
-    planned.push(buildDailyChallenge(catalog, day, options, nowMs, sanitize))
+    planned.push(buildDailyChallenge(catalog, day, options, nowMs, sanitize, manifestAssets))
   }
 
   if (options.dryRun) {

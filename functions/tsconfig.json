@@ -22,6 +22,7 @@
   ],
   "exclude": [
     "src/**/*.test.ts",
+    "../shared/**/*.test.ts",
     "lib",
     "node_modules"
   ]
