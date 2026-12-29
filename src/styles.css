@@ -1317,3 +1317,21 @@ summary:focus-visible,
   .game-stage { --split-map-top: var(--hud-edge); --split-map-width: min(48vw, 360px); }
   .game-stage[data-split='true'] .scene-layer { right: var(--split-map-width); bottom: 0; }
 }
+
+
+@media (min-width: 761px) and (min-height: 451px) {
+  .game-stage {
+    --split-map-inner-width: calc(var(--split-map-width) - 2 * var(--hud-edge));
+    --split-map-height: min(calc(var(--split-map-inner-width) * .78), calc(100dvh - 52px - var(--space-2) - var(--cta-height) - 2 * var(--hud-edge)));
+    --split-map-group-height: calc(52px + var(--split-map-height) + var(--space-2) + var(--cta-height));
+    --split-map-top: max(var(--hud-edge), calc((100dvh - var(--split-map-group-height)) / 2));
+  }
+  .map-dock[data-split='true'] {
+    bottom: auto;
+    height: var(--split-map-height);
+  }
+  .game-hud[data-split='true'] .game-hud__dock-actions {
+    top: calc(var(--split-map-top) + 52px + var(--split-map-height) + var(--space-2));
+    bottom: auto;
+  }
+}
