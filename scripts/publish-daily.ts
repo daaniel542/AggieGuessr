@@ -178,12 +178,13 @@ function usage(): string {
     'Options:',
     '  --catalog <path>        Path to catalog JSON file (required)',
     '  --start <YYYY-MM-DD>    First Pacific calendar day to publish (required)',
-    '  --days <n>              Number of consecutive days to publish (required)',
+    '  --days <n>              Number of consecutive days to publish (1..365, required)',
     '  --dry-run               Validate, build payloads, and check runway without writing',
+    '  --confirm-prod          Required when writing to a non-demo project without FIRESTORE_EMULATOR_HOST',
     '  --seed <str>            Deterministic shuffle seed (default: aggieguessr-daily-v1)',
     '  --project <id>          Firebase project ID (default: demo-aggieguessr)',
     '  --published-by <str>    Publisher identity recorded on docs (default: publish-daily-cli)',
-    '  --min-runway <n>        Minimum days runway threshold before warning (default: 7)',
+    '  --min-runway <n>        Minimum days runway threshold before warning (0..90, default: 7)',
     '  --manifest <path>       Optional asset-id -> opaque URL manifest from export-public-media.ts',
   ].join('\n')
 }
@@ -191,11 +192,16 @@ function usage(): string {
 function parseCliArgs(argv: readonly string[]): CliOptions {
   const values = new Map<string, string>()
   let dryRun = false
+  let confirmProd = false
 
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i]
     if (arg === '--dry-run') {
       dryRun = true
+      continue
+    }
+    if (arg === '--confirm-prod') {
+      confirmProd = true
       continue
     }
     if (arg === '--help' || arg === '-h') {
@@ -230,14 +236,25 @@ function parseCliArgs(argv: readonly string[]): CliOptions {
     throw new Error(`Invalid --start date key "${startDay}". Expected YYYY-MM-DD.`)
   }
   const days = Number(rawDays)
-  if (!Number.isInteger(days) || days < 1) {
-    throw new Error(`Invalid --days value "${rawDays}". Expected a positive integer.`)
+  if (!Number.isInteger(days) || days < 1 || days > 365) {
+    throw new Error(`Invalid --days value "${rawDays}". Expected an integer between 1 and 365.`)
   }
 
   const rawMinRunway = values.get('min-runway')
   const minRunway = rawMinRunway === undefined ? DEFAULT_MIN_RUNWAY : Number(rawMinRunway)
-  if (!Number.isInteger(minRunway) || minRunway < 1) {
-    throw new Error(`Invalid --min-runway value "${String(rawMinRunway)}". Expected a positive integer.`)
+  if (!Number.isInteger(minRunway) || minRunway < 0 || minRunway > 90) {
+    throw new Error(
+      `Invalid --min-runway value "${String(rawMinRunway)}". Expected an integer between 0 and 90.`,
+    )
+  }
+
+  const projectId = values.get('project') ?? DEFAULT_PROJECT_ID
+  const isDemoProject = projectId.startsWith('demo-')
+  const usingEmulator = Boolean(process.env.FIRESTORE_EMULATOR_HOST?.trim())
+  if (!dryRun && !isDemoProject && !usingEmulator && !confirmProd) {
+    throw new Error(
+      `Refusing to write to non-demo project "${projectId}" without FIRESTORE_EMULATOR_HOST set. Re-run with --confirm-prod to publish to live Firestore.`,
+    )
   }
 
   const rawManifest = values.get('manifest')
@@ -248,7 +265,7 @@ function parseCliArgs(argv: readonly string[]): CliOptions {
     days,
     dryRun,
     seed: values.get('seed') ?? DEFAULT_SEED,
-    projectId: values.get('project') ?? DEFAULT_PROJECT_ID,
+    projectId,
     publishedBy: values.get('published-by') ?? DEFAULT_PUBLISHED_BY,
     minRunway,
     ...(rawManifest ? { manifestPath: path.resolve(REPO_ROOT, rawManifest) } : {}),
@@ -430,6 +447,16 @@ function buildDailyChallenge(
       }
       if (!isValidMediaUrl(mappedUrl)) {
         throw new Error(`Asset "${assetId}" has invalid media URL "${mappedUrl}"`)
+      }
+      // The release bundle excludes both raw media directories. Fixture
+      // games on the demo emulator still need the original fixture photos.
+      const localFixture = catalog.profile === 'fixture' &&
+        (options.projectId.startsWith('demo-') || Boolean(process.env.FIRESTORE_EMULATOR_HOST?.trim()))
+      if (mappedUrl.startsWith('/media/release/') ||
+          (!localFixture && mappedUrl.startsWith('/media/fixture/'))) {
+        throw new Error(
+          `Asset "${assetId}" uses a path excluded from release builds. Export media and pass --manifest with the published URLs.`,
+        )
       }
       assets[assetId] = {
         id: asset.id,

@@ -1,5 +1,5 @@
 import { cpSync, existsSync, readFileSync } from 'node:fs'
-import { resolve, sep } from 'node:path'
+import { basename, resolve, sep } from 'node:path'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 
@@ -65,6 +65,24 @@ export default defineConfig(({ mode }) => {
         },
       },
       {
+        name: 'release-build-guards',
+        apply: 'build',
+        configResolved(config) {
+          if (profile !== 'release') return
+          const env = config.env
+          if (env.VITE_FIREBASE_APPCHECK_DEBUG_TOKEN?.trim()) {
+            throw new Error(
+              'Refusing to run a release build with VITE_FIREBASE_APPCHECK_DEBUG_TOKEN set.',
+            )
+          }
+          if (env.VITE_USE_FIREBASE_EMULATORS === 'true') {
+            throw new Error(
+              'Refusing to run a release build with VITE_USE_FIREBASE_EMULATORS=true.',
+            )
+          }
+        },
+      },
+      {
         name: 'copy-reviewed-media',
         apply: 'build',
         writeBundle({ dir }) {
@@ -72,7 +90,8 @@ export default defineConfig(({ mode }) => {
           const publicDir = resolve('public')
           cpSync(publicDir, dir, {
             recursive: true,
-            filter: (source) => source !== resolve(publicDir, 'media'),
+            filter: (source) =>
+              source !== resolve(publicDir, 'media') && basename(source) !== 'manifest.json',
           })
 
           // Production daily builds serve versioned/opaque media exported by
@@ -98,6 +117,7 @@ export default defineConfig(({ mode }) => {
                   const fixtureDir = resolve(mediaRoot, 'fixture')
                   const releaseDir = resolve(mediaRoot, 'release')
                   return (
+                    basename(source) !== 'manifest.json' &&
                     source !== fixtureDir &&
                     !source.startsWith(fixtureDir + sep) &&
                     source !== releaseDir &&

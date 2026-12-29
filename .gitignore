@@ -30,6 +30,7 @@ coverage/
 playwright-report/
 test-results/
 content/originals/
+content/media-manifest.json
 .gstack/
 
 # Firebase
