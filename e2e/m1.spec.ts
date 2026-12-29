@@ -812,7 +812,7 @@ test.describe('M1 AggieGuessr browser QA suite', () => {
     guards.assertClean()
   })
 
-  test('12. refresh clears run state back to homepage', async ({ page }) => {
+  test('12. refresh preserves daily attempt and offers Resume round 1 with restored pin', async ({ page }) => {
     const guards = attachGuards(page)
     await guards.installNetworkBlock()
     await page.setViewportSize({ width: 1440, height: 900 })
@@ -827,10 +827,15 @@ test.describe('M1 AggieGuessr browser QA suite', () => {
     await page.reload()
 
     await expect(page.locator('.home-screen')).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Start game' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Resume round 1' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Start game' })).toHaveCount(0)
     await expect(page.locator('.timer-pill')).toHaveCount(0)
     await expect(page.locator('.game-stage')).toHaveCount(0)
-    await expect(page.locator('.campus-map__marker--you')).toHaveCount(0)
+
+    await page.getByRole('button', { name: 'Resume round 1' }).click()
+    await waitForRoundReady(page)
+    await expect(page.locator('.campus-map__marker--you')).toHaveCount(1)
+    await expect(page.getByRole('button', { name: 'Submit guess' })).toBeEnabled()
 
     guards.assertClean()
   })
