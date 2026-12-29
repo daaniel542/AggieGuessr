@@ -134,11 +134,11 @@
 
   /* ── Layout Anchors ────────────────────────────────────────────── */
   --hud-edge: 1.25rem;         /* 20px outer margin at 1440×900 */
-  --map-compact-width: 21.5rem;/* 344px default compact map width */
-  --map-compact-height: 15.5rem;/* 248px default compact map height */
+  --map-compact-width: 24rem;  /* 384px default compact map width */
+  --map-compact-height: 18rem; /* 288px default compact map height */
   --control-size: 2.75rem;     /* 44px minimum hit target for icon buttons */
   --cta-height: 3.125rem;      /* 50px primary button height */
-  --dock-prompt-offset: 8.5rem;/* Reserved bottom space beneath compact map for prompt + submit */
+  --dock-prompt-offset: calc(var(--cta-height) + var(--space-2)); /* Submit CTA + tight gap */
 
   /* ── Radii ─────────────────────────────────────────────────────── */
   --radius-sm: 0.5rem;    /*  8px — inline badges, attribution chip */
@@ -777,6 +777,30 @@ summary:focus-visible,
   width: 100%;
 }
 
+.pin-feedback {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(
+    100% + var(--space-2) + var(--map-compact-height) + var(--space-2) + 2.75rem
+  );
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-critical-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-critical-bg);
+  color: var(--color-critical-ink);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  line-height: var(--leading-snug);
+  box-shadow: var(--shadow-hud);
+  pointer-events: none;
+}
+
+.game-hud[data-expanded='true'] .pin-feedback {
+  bottom: calc(100% + var(--space-2));
+}
+
 /* ── Recoverable Error Banner ────────────────────────────────────── */
 .error-banner {
   position: fixed;
@@ -836,10 +860,10 @@ summary:focus-visible,
 @media (max-width: 1180px), (max-height: 700px) {
   :root {
     --hud-edge: 0.75rem;
-    --map-compact-width: 18.5rem;   /* 296px */
-    --map-compact-height: 12.25rem; /* 196px */
+    --map-compact-width: 20.5rem;   /* 328px */
+    --map-compact-height: 14rem;    /* 224px */
     --cta-height: 2.75rem;          /* 44px */
-    --dock-prompt-offset: 7.75rem;
+    --dock-prompt-offset: calc(var(--cta-height) + var(--space-2));
   }
 
 
@@ -890,9 +914,9 @@ summary:focus-visible,
 @media (max-height: 520px), (max-width: 760px) {
   :root {
     --hud-edge: 0.625rem;
-    --map-compact-width: min(17rem, calc(100vw - 1.25rem));
-    --map-compact-height: clamp(8.5rem, 32vh, 11.25rem);
-    --dock-prompt-offset: 7.25rem;
+    --map-compact-width: min(20.5rem, calc(100vw - 2 * var(--hud-edge)));
+    --map-compact-height: clamp(9.5rem, 32vh, 13.5rem);
+    --dock-prompt-offset: calc(var(--cta-height) + var(--space-2));
   }
 
   .game-stage {
@@ -921,7 +945,7 @@ summary:focus-visible,
   .game-hud__expand-btn {
     bottom: calc(
       var(--hud-edge) + var(--dock-prompt-offset) + var(--map-compact-height) +
-        0.375rem
+        var(--space-2)
     );
   }
 
@@ -929,6 +953,17 @@ summary:focus-visible,
 
 /* ── Very Narrow Viewports (≤ 640px CSS px) ──────────────────────── */
 @media (max-width: 640px) {
+  :root {
+    --map-compact-width: min(24rem, calc(100vw - 2 * var(--hud-edge)));
+  }
+
+  /* Keep scene controls clear of the bottom minimap and submit button */
+  .game-stage[data-phase='guessing'] .scene-controls {
+    left: var(--hud-edge);
+    top: calc(var(--hud-edge) + 3.5rem);
+    bottom: auto;
+    max-width: calc(100vw - 2 * var(--hud-edge));
+  }
 
   /* Keep scene controls clear of the bottom-right map dock */
   .game-hud__scene-controls {

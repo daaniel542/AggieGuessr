@@ -231,6 +231,17 @@
   font-size: 12px;
 }
 
+@media (max-width: 640px) {
+  .campus-map--expanded .campus-map__center-pin-btn {
+    top: calc(var(--hud-edge, 10px) + 3.5rem);
+    right: var(--hud-edge, 10px);
+    left: auto;
+    bottom: auto;
+    min-height: var(--control-size, 44px);
+    padding: 0 13px;
+  }
+}
+
 .campus-map__center-pin-btn:hover {
   background: #ffffff;
   color: #1d4ed8;
