@@ -62,6 +62,8 @@ export interface GameHudProps {
   readonly canResetScene: boolean
   readonly hasPin: boolean
   readonly mapExpanded: boolean
+  readonly mapVisible: boolean
+  readonly onHideMap: () => void
   readonly canSubmit: boolean
   readonly fallbackMessage: string | null
   readonly stepError: string | null

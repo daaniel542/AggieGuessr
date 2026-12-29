@@ -39,6 +39,8 @@ export function GameHud({
   isFallback,
   hasPin,
   mapExpanded,
+  mapVisible,
+  onHideMap,
   canSubmit,
   fallbackMessage,
   stepError,
@@ -110,8 +112,11 @@ export function GameHud({
   const isRevealed = phase === 'revealed'
   const showWarningStyle = isGuessing && isWarning && !isCritical
   const showCriticalStyle = isGuessing && isCritical
-  const mapLabel = isRevealed || hasPin ? 'View map' : 'Place guess'
-  const toggleLabel = mapExpanded ? 'View photo' : mapLabel
+  const splitView = isGuessing && mapVisible && !mapExpanded
+  const mapLabel = isRevealed ? 'View map' : 'Show map'
+  const toggleLabel = mapExpanded
+    ? isRevealed ? 'View photo' : 'Split view'
+    : splitView ? 'Expand map' : mapLabel
   const submitEnabled = isGuessing && canSubmit && hasPin && error === null
   const activeFallbackMessage =
     fallbackMessage ?? (isFallback ? DEFAULT_FALLBACK_MESSAGE : null)
@@ -135,6 +140,7 @@ export function GameHud({
     <div
       className="game-hud"
       data-phase={phase}
+      data-split={splitView}
       data-expanded={mapExpanded ? 'true' : 'false'}
     >
       <div className="sr-only" aria-live="polite" aria-atomic="true">
@@ -259,10 +265,10 @@ export function GameHud({
         <button
           ref={expandButtonRef}
           type="button"
-          className={`game-hud__expand-btn ${isGuessing && !mapExpanded ? 'btn-primary' : 'btn-hud'}`}
+          className={`game-hud__expand-btn ${isGuessing && !mapVisible ? 'btn-primary' : 'btn-hud'}`}
           onClick={onToggleMapExpanded}
           aria-controls="round-campus-map"
-          aria-expanded={mapExpanded}
+          aria-expanded={mapVisible}
           aria-label={toggleLabel}
           aria-keyshortcuts={mapExpanded ? 'Escape' : undefined}
         >
@@ -280,6 +286,13 @@ export function GameHud({
           </svg>
           {toggleLabel}
           {mapExpanded && <kbd className="game-hud__kbd">Esc</kbd>}
+        </button>
+      )}
+
+      {splitView && (
+        <button className="btn-hud game-hud__hide-map" type="button"
+          aria-controls="round-campus-map" onClick={onHideMap}>
+          Hide map
         </button>
       )}
 
@@ -319,7 +332,7 @@ export function GameHud({
         </div>
       ) : null}
 
-      {isGuessing && mapExpanded && (
+      {isGuessing && mapVisible && (
         <div className="game-hud__dock-actions">
           <span role="status" className={pinFeedback ? 'pin-feedback' : 'sr-only'}>
             {pinFeedback ?? (hasPin ? 'Pin placed. Click the map to adjust.' : '')}
