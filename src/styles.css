@@ -629,23 +629,16 @@ summary:focus-visible,
   color: var(--color-text-on-hud-muted);
 }
 
-/* Expand / collapse toggle button */
+/* Switch between the photo and map. */
 .game-hud__expand-btn {
   position: fixed;
   right: var(--hud-edge);
-  bottom: calc(
-    var(--hud-edge) + var(--dock-prompt-offset) + var(--map-compact-height) +
-      var(--space-2)
-  );
+  bottom: var(--hud-edge);
   z-index: var(--z-hud-over-map);
   min-height: 2.25rem;
   padding: 0 var(--space-3);
   font-size: var(--text-xs);
   border-radius: var(--radius-sm);
-}
-
-.game-hud[data-phase='revealed']:not([data-expanded='true']) .game-hud__expand-btn {
-  bottom: calc(var(--hud-edge) + var(--map-compact-height) + var(--space-2));
 }
 
 .game-hud[data-expanded='true'] .game-hud__expand-btn {
@@ -889,10 +882,6 @@ summary:focus-visible,
     height: var(--map-compact-height);
   }
 
-  .game-hud[data-phase='revealed']:not([data-expanded='true']) .game-hud__expand-btn {
-    bottom: calc(var(--hud-edge) + var(--map-compact-height) + var(--space-2));
-  }
-
   /* Place reveal panel cleanly left of compact map on shorter laptops */
   .game-stage:not([data-expanded='true']) .reveal-panel {
     right: calc(var(--hud-edge) + var(--map-compact-width) + var(--space-3));
@@ -942,13 +931,6 @@ summary:focus-visible,
     gap: 0.375rem;
   }
 
-  .game-hud__expand-btn {
-    bottom: calc(
-      var(--hud-edge) + var(--dock-prompt-offset) + var(--map-compact-height) +
-        var(--space-2)
-    );
-  }
-
 }
 
 /* ── Very Narrow Viewports (≤ 640px CSS px) ──────────────────────── */
@@ -981,10 +963,6 @@ summary:focus-visible,
     height: clamp(8.5rem, 30svh, 11.25rem);
   }
 
-  .game-hud[data-phase='revealed']:not([data-expanded='true']) .game-hud__expand-btn {
-    top: calc(var(--hud-edge) + 3.5rem + clamp(8.5rem, 30svh, 11.25rem) + var(--space-2));
-    bottom: auto;
-  }
 }
 
 /* ── Reduced Motion ──────────────────────────────────────────────── */
@@ -1266,4 +1244,76 @@ summary:focus-visible,
   .reveal-confetti {
     display: none;
   }
+}
+
+/* Keep Leaflet sized and mounted so switching views preserves the camera and pin. */
+.map-dock[data-hidden='true'] {
+  visibility: hidden;
+  pointer-events: none;
+}
+.game-hud[data-phase='revealed']:not([data-expanded='true']) .game-hud__expand-btn {
+  top: var(--hud-edge);
+  bottom: auto;
+}
+.game-hud:not([data-expanded='true']) .game-hud__expand-btn.btn-primary {
+  min-height: var(--control-size);
+  padding-inline: var(--space-4);
+  font-size: var(--text-sm);
+}
+
+.game-stage {
+  --split-map-width: clamp(300px, 30vw, 500px);
+  --split-map-top: var(--hud-edge);
+}
+.game-stage[data-split='true'] .scene-layer {
+  right: var(--split-map-width);
+}
+.game-stage[data-split='true'] .scene-controls {
+  max-width: calc(100% - 2 * var(--hud-edge));
+}
+.map-dock[data-split='true'] {
+  top: calc(var(--split-map-top) + 52px);
+  bottom: calc(var(--hud-edge) + var(--cta-height) + var(--space-2));
+  width: calc(var(--split-map-width) - 2 * var(--hud-edge));
+  height: auto;
+}
+.game-hud[data-split='true'] .game-hud__dock-actions {
+  width: calc(var(--split-map-width) - 2 * var(--hud-edge));
+}
+.game-hud[data-split='true'] :is(.game-hud__expand-btn, .game-hud__hide-map) {
+  position: fixed;
+  top: var(--split-map-top);
+  bottom: auto;
+  min-height: 44px;
+}
+.game-hud[data-split='true'] .game-hud__expand-btn {
+  right: calc(var(--hud-edge) + 99px);
+}
+.game-hud__hide-map {
+  right: var(--hud-edge);
+  width: 91px;
+}
+.game-hud[data-split='true'] .pin-feedback {
+  bottom: calc(100% + var(--space-2));
+}
+@media (max-width: 760px) {
+  .game-stage {
+    --split-map-width: 100vw;
+    --split-map-top: 53dvh;
+  }
+  .game-stage[data-split='true'] .scene-layer {
+    right: 0;
+    bottom: 48dvh;
+  }
+  .game-stage[data-split='true'] .scene-controls {
+    top: auto;
+    bottom: var(--hud-edge);
+  }
+  .map-dock[data-split='true'] .campus-map {
+    min-height: 0;
+  }
+}
+@media (max-height: 450px) {
+  .game-stage { --split-map-top: var(--hud-edge); --split-map-width: min(48vw, 360px); }
+  .game-stage[data-split='true'] .scene-layer { right: var(--split-map-width); bottom: 0; }
 }

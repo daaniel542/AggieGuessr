@@ -61,7 +61,7 @@ export function Home({
       >
         <h2 id="help-title">How to play</h2>
         <p>Look around the scene. In a 360° walk, remember where you started.</p>
-        <p>Click the campus map to drop a pin at the starting spot. You can move it until you submit. When time runs out, your last pin counts.</p>
+        <p>Drop a pin on the campus map at the starting spot. You can expand or hide the map while you look around. You can move it until you submit. When time runs out, your last pin counts.</p>
         <p>Get within 20 meters for 1,000 points. A round without a pin scores zero.</p>
         <form method="dialog"><button className="btn-primary">Got it</button></form>
       </dialog>

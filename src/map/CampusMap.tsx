@@ -50,7 +50,7 @@ interface LabelCandidate {
   readonly latLng: L.LatLng
   readonly fontSizePx: number
   readonly lineLength: number
-  readonly lineCoords?: readonly GeoJsonCoord[]
+  readonly linePoints?: readonly L.LatLng[]
 }
 
 function toLeafletBounds(bounds: Bounds): L.LatLngBounds {
@@ -233,7 +233,6 @@ function lineMidpoint(coords: readonly GeoJsonCoord[]): L.LatLng {
 
 function buildLabelCandidates(collection: MapFeatureCollection): LabelCandidate[] {
   const candidates: LabelCandidate[] = []
-  const bestRoadByName = new Map<string, LabelCandidate>()
 
   collection.features.forEach((feature, index) => {
     const { name, tier, layer, kind } = feature.properties
@@ -267,21 +266,20 @@ function buildLabelCandidates(collection: MapFeatureCollection): LabelCandidate[
         priority = tier === 2 ? 32 : 55
       }
 
-      const existing = bestRoadByName.get(normalizedName)
-      if (!existing || lineLength > existing.lineLength) {
-        bestRoadByName.set(normalizedName, {
-          id: `line-${index}`,
-          name,
-          normalizedName,
-          tier,
-          priority,
-          className,
-          latLng,
-          fontSizePx,
-          lineLength,
-          lineCoords: feature.geometry.coordinates,
-        })
-      }
+      // Keep shorter stretches available if the preferred segment is offscreen.
+      // The placement pass admits only one visible label per name.
+      candidates.push({
+        id: `line-${index}`,
+        name,
+        normalizedName,
+        tier,
+        priority,
+        className,
+        latLng,
+        fontSizePx,
+        lineLength,
+        linePoints: feature.geometry.coordinates.map(([lng, lat]) => L.latLng(lat, lng)),
+      })
       return
     }
 
@@ -327,10 +325,6 @@ function buildLabelCandidates(collection: MapFeatureCollection): LabelCandidate[
       lineLength: 0,
     })
   })
-
-  for (const road of bestRoadByName.values()) {
-    candidates.push(road)
-  }
 
   candidates.sort((a, b) => {
     if (a.tier !== b.tier) return a.tier - b.tier
@@ -396,6 +390,7 @@ export function CampusMap({
 }: CampusMapProps) {
   const wrapperRef = useRef<HTMLDivElement | null>(null)
   const mapElRef = useRef<HTMLDivElement | null>(null)
+  const visibleLabels = useRef(new Map<string, HTMLSpanElement>())
   const labelsElRef = useRef<HTMLDivElement | null>(null)
 
   const mapRef = useRef<L.Map | null>(null)
@@ -448,6 +443,7 @@ export function CampusMap({
 
     const size = map.getSize()
     if (size.x === 0 || size.y === 0) {
+      visibleLabels.current.clear()
       container.replaceChildren()
       return
     }
@@ -457,7 +453,17 @@ export function CampusMap({
     const mapBounds = map.getBounds()
     const placed: Box[] = []
     const seenNames = new Set<string>()
-    const fragment = document.createDocumentFragment()
+    const previous = visibleLabels.current
+    const next = new Map<string, HTMLSpanElement>()
+    const place = (id: string, className: string, text: string, point: L.Point) => {
+      const span = previous.get(id) ?? document.createElement('span')
+      if (span.className !== className) span.className = className
+      if (span.textContent !== text) span.textContent = text
+      span.style.left = Math.round(point.x) + 'px'
+      span.style.top = Math.round(point.y) + 'px'
+      if (!span.parentNode) container.appendChild(span)
+      next.set(id, span)
+    }
 
     // Give result markers and the distance priority over base-map labels.
     const result = revealResultRef.current
@@ -476,12 +482,7 @@ export function CampusMap({
         placed.push({ left: guess.x - 48, right: guess.x + 48, top: guess.y - 40, bottom: guess.y + 40 })
         if (guess.distanceTo(start) >= 110) {
           const mid = start.add(guess).divideBy(2)
-          const label = document.createElement('span')
-          label.className = 'campus-map__distance'
-          label.textContent = `${result.distanceMeters.toLocaleString('en-US')} m`
-          label.style.left = `${mid.x}px`
-          label.style.top = `${mid.y}px`
-          fragment.appendChild(label)
+          place('distance', 'campus-map__distance', `${result.distanceMeters.toLocaleString('en-US')} m`, mid)
           placed.push({ left: mid.x - 38, right: mid.x + 38, top: mid.y - 14, bottom: mid.y + 14 })
         }
       }
@@ -495,27 +496,10 @@ export function CampusMap({
       if (seenNames.has(candidate.normalizedName)) continue
 
       let targetLatLng = candidate.latLng
-      if (candidate.lineCoords && candidate.lineCoords.length >= 2) {
-        // Pick midpoint of points inside current viewport if available
-        let foundInside: L.LatLng | null = null
-        const midIdx = Math.floor(candidate.lineCoords.length / 2)
-        for (let offset = 0; offset < candidate.lineCoords.length; offset++) {
-          const idx =
-            offset % 2 === 0
-              ? midIdx + Math.floor(offset / 2)
-              : midIdx - Math.ceil(offset / 2)
-          if (idx < 0 || idx >= candidate.lineCoords.length) continue
-          const [lng, lat] = candidate.lineCoords[idx]
-          const ll = L.latLng(lat, lng)
-          if (mapBounds.contains(ll)) {
-            foundInside = ll
-            break
-          }
-        }
-        if (!foundInside) continue
-        targetLatLng = foundInside
-      } else if (!mapBounds.contains(targetLatLng)) {
-        continue
+      if (!mapBounds.contains(targetLatLng)) {
+        const visiblePoint = candidate.linePoints?.find(point => mapBounds.contains(point))
+        if (!visiblePoint) continue
+        targetLatLng = visiblePoint
       }
 
       const pt = map.latLngToContainerPoint(targetLatLng)
@@ -562,15 +546,13 @@ export function CampusMap({
       placed.push(box)
       seenNames.add(candidate.normalizedName)
 
-      const span = document.createElement('span')
-      span.className = `campus-map__label ${candidate.className}`
-      span.style.left = `${Math.round(pt.x)}px`
-      span.style.top = `${Math.round(pt.y)}px`
-      span.textContent = candidate.name
-      fragment.appendChild(span)
+      place(candidate.id, `campus-map__label ${candidate.className}`, candidate.name, pt)
     }
 
-    container.replaceChildren(fragment)
+    for (const [id, span] of previous) {
+      if (!next.has(id)) span.remove()
+    }
+    visibleLabels.current = next
   }, [])
 
   const fitCampusBounds = useCallback(() => {
@@ -580,11 +562,19 @@ export function CampusMap({
     if (size.x === 0 || size.y === 0) return
 
     const targetBounds = toLeafletBounds(boundsRef.current)
-    map.fitBounds(targetBounds, {
-      padding: expandedRef.current ? [40, 40] : [16, 16],
-      animate: false,
-      maxZoom: 16,
-    })
+    const padding = expandedRef.current ? 40 : 16
+    const overviewZoom = Math.min(16, map.getBoundsZoom(targetBounds, false, L.point(2 * padding, 2 * padding)))
+    let zoom = overviewZoom
+    if (!expandedRef.current && size.y > size.x) {
+      // A tall panel can use more of its height by showing central campus first.
+      const campusHeight = Math.abs(
+        map.project(targetBounds.getNorthEast(), overviewZoom).y -
+        map.project(targetBounds.getSouthWest(), overviewZoom).y,
+      )
+      const fillZoom = map.getScaleZoom((size.y - 2 * padding) / campusHeight, overviewZoom)
+      zoom = Math.max(overviewZoom, Math.min(16, overviewZoom + 1.5, fillZoom))
+    }
+    map.setView(targetBounds.getCenter(), zoom, { animate: false })
     fittedTokenRef.current = roundTokenRef.current
     renderLabels()
   }, [renderLabels])
@@ -744,6 +734,9 @@ export function CampusMap({
     const map = L.map(el, {
       preferCanvas: true,
       renderer,
+      // CSS zoom transitions defer Leaflet's view events by 250 ms, leaving
+      // our collision-checked HTML labels at their old screen coordinates.
+      zoomAnimation: false,
       zoomControl: true,
       attributionControl: false,
       minZoom: DEFAULT_MIN_ZOOM,
@@ -769,8 +762,7 @@ export function CampusMap({
     revealLayerGroupRef.current = revealGroup
 
     if (el.clientWidth > 0 && el.clientHeight > 0) {
-      map.fitBounds(initialBounds, { padding: [16, 16], animate: false, maxZoom: 16 })
-      fittedTokenRef.current = roundTokenRef.current
+      fitCampusBounds()
     } else {
       map.setView(initialBounds.getCenter(), DEFAULT_MIN_ZOOM, { animate: false })
     }
@@ -840,7 +832,7 @@ export function CampusMap({
       guessMarkerRef.current = null
       canvasRendererRef.current = null
     }
-  }, [attemptPlacePin, loadGeoJson, renderLabels])
+  }, [attemptPlacePin, fitCampusBounds, loadGeoJson, renderLabels])
 
   // Keep maxBounds synced with validated catalog bounds
   useEffect(() => {
@@ -937,7 +929,7 @@ export function CampusMap({
   useEffect(() => {
     if (!expanded || phase === 'recap') return
     const handleKeyDown = (ev: KeyboardEvent) => {
-      if (ev.key === 'Escape') {
+      if (ev.key === 'Escape' && !wrapperRef.current?.closest('[inert]')) {
         ev.preventDefault()
         onToggleExpandedRef.current(false)
         window.requestAnimationFrame(() => {

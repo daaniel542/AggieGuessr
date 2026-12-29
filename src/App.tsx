@@ -66,6 +66,7 @@ export function App() {
   const [frozenRemainingSeconds, setFrozenRemainingSeconds] = useState<
     number | null
   >(null)
+  const [mapHidden, setMapHidden] = useState(false)
   const [mapExpanded, setMapExpanded] = useState(false)
   const [revealCollapsedByUser, setRevealCollapsedByUser] = useState(false)
   const [resetSignal, setResetSignal] = useState(0)
@@ -136,6 +137,7 @@ export function App() {
   }, [state.phase, state.roundToken])
 
   const resetRoundUiState = useCallback(() => {
+    setMapHidden(false)
     setPinFeedback(null)
     setSceneStatus(DEFAULT_SCENE_STATUS)
     setFrozenRemainingSeconds(null)
@@ -235,6 +237,9 @@ export function App() {
 
   const effectiveMapExpanded =
     state.phase === 'revealed' ? !revealCollapsedByUser : mapExpanded
+
+  const mapVisible = state.phase === 'revealed' ? effectiveMapExpanded : !mapHidden
+  const splitView = state.phase !== 'revealed' && mapVisible && !effectiveMapExpanded
 
   const handleToggleMapExpanded = useCallback(
     (expanded?: boolean) => {
@@ -375,6 +380,7 @@ export function App() {
       <div
         className="game-stage"
         data-phase={state.phase}
+        data-split={splitView}
         data-expanded={effectiveMapExpanded ? 'true' : 'false'}
       >
         <div className="sr-only" aria-live="polite" aria-atomic="true">
@@ -399,9 +405,13 @@ export function App() {
 
         <section
           className="map-dock"
-          data-expanded={effectiveMapExpanded ? 'true' : 'false'}
+          id="round-campus-map"
+          data-expanded={effectiveMapExpanded}
+          data-split={splitView}
           data-phase={state.phase}
-          aria-label={effectiveMapExpanded ? 'Expanded campus map' : 'Campus map'}
+          data-hidden={!mapVisible}
+          inert={!mapVisible}
+          aria-label="Campus map"
         >
           <div className="map-dock__frame">
             <CampusMap
@@ -433,6 +443,11 @@ export function App() {
           canResetScene={sceneStatus.canReset}
           hasPin={state.guessPoint !== null}
           mapExpanded={effectiveMapExpanded}
+          mapVisible={mapVisible}
+          onHideMap={() => {
+            setMapHidden(true)
+            requestAnimationFrame(() => expandButtonRef.current?.focus())
+          }}
           canSubmit={canSubmit}
           fallbackMessage={sceneStatus.fallbackMessage}
           stepError={sceneStatus.stepError}
@@ -440,7 +455,10 @@ export function App() {
           error={state.error}
           onSubmit={handleSubmit}
           onResetView={handleResetView}
-          onToggleMapExpanded={() => handleToggleMapExpanded()}
+          onToggleMapExpanded={() => {
+            if (state.phase !== 'revealed' && mapHidden) setMapHidden(false)
+            else handleToggleMapExpanded()
+          }}
           onRetry={handleRetry}
           expandButtonRef={expandButtonRef}
         />

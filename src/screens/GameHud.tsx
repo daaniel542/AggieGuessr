@@ -39,6 +39,8 @@ export function GameHud({
   isFallback,
   hasPin,
   mapExpanded,
+  mapVisible,
+  onHideMap,
   canSubmit,
   fallbackMessage,
   stepError,
@@ -110,9 +112,11 @@ export function GameHud({
   const isRevealed = phase === 'revealed'
   const showWarningStyle = isGuessing && isWarning && !isCritical
   const showCriticalStyle = isGuessing && isCritical
-  const toggleLabel = isRevealed
-    ? mapExpanded ? 'View photo' : 'View map'
-    : mapExpanded ? 'Collapse map' : 'Expand map'
+  const splitView = isGuessing && mapVisible && !mapExpanded
+  const mapLabel = isRevealed ? 'View map' : 'Show map'
+  const toggleLabel = mapExpanded
+    ? isRevealed ? 'View photo' : 'Split view'
+    : splitView ? 'Expand map' : mapLabel
   const submitEnabled = isGuessing && canSubmit && hasPin && error === null
   const activeFallbackMessage =
     fallbackMessage ?? (isFallback ? DEFAULT_FALLBACK_MESSAGE : null)
@@ -136,6 +140,7 @@ export function GameHud({
     <div
       className="game-hud"
       data-phase={phase}
+      data-split={splitView}
       data-expanded={mapExpanded ? 'true' : 'false'}
     >
       <div className="sr-only" aria-live="polite" aria-atomic="true">
@@ -256,33 +261,40 @@ export function GameHud({
         </div>
       ) : null}
 
-      {/* Map expand / collapse toggle (always reachable, keeps expandButtonRef) */}
-      <button
-        ref={expandButtonRef}
-        type="button"
-        className="btn-hud game-hud__expand-btn"
-        onClick={onToggleMapExpanded}
-        aria-expanded={mapExpanded}
-        aria-label={toggleLabel}
-        aria-keyshortcuts={mapExpanded ? 'Escape' : undefined}
-      >
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-          strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          {isRevealed && mapExpanded ? (
-            <>
-              <rect x="3" y="4" width="18" height="16" rx="2" />
-              <circle cx="8" cy="9" r="1" />
-              <path d="m4 18 5-5 3 3 4-5 5 6" />
-            </>
-          ) : (
-            <path d={mapExpanded
-              ? 'M9 3v6H3m18 0h-6V3M3 15h6v6m6 0v-6h6'
-              : 'M9 3H3v6m18 0V3h-6M3 15v6h6m6 0h6v-6'} />
-          )}
-        </svg>
-        {toggleLabel}
-        {mapExpanded && <kbd className="game-hud__kbd">Esc</kbd>}
-      </button>
+      {(isGuessing || isRevealed) && (
+        <button
+          ref={expandButtonRef}
+          type="button"
+          className={`game-hud__expand-btn ${isGuessing && !mapVisible ? 'btn-primary' : 'btn-hud'}`}
+          onClick={onToggleMapExpanded}
+          aria-controls="round-campus-map"
+          aria-expanded={mapVisible}
+          aria-label={toggleLabel}
+          aria-keyshortcuts={mapExpanded ? 'Escape' : undefined}
+        >
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+            strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            {mapExpanded ? (
+              <>
+                <rect x="3" y="4" width="18" height="16" rx="2" />
+                <circle cx="8" cy="9" r="1" />
+                <path d="m4 18 5-5 3 3 4-5 5 6" />
+              </>
+            ) : (
+              <path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z M12 10h.01" />
+            )}
+          </svg>
+          {toggleLabel}
+          {mapExpanded && <kbd className="game-hud__kbd">Esc</kbd>}
+        </button>
+      )}
+
+      {splitView && (
+        <button className="btn-hud game-hud__hide-map" type="button"
+          aria-controls="round-campus-map" onClick={onHideMap}>
+          Hide map
+        </button>
+      )}
 
       {/* Bottom-left step error banner (SceneViewer owns zoom, Reset view, Back to start & step buttons) */}
       {!mapExpanded && stepError ? (
@@ -320,7 +332,7 @@ export function GameHud({
         </div>
       ) : null}
 
-      {isGuessing && (
+      {isGuessing && mapVisible && (
         <div className="game-hud__dock-actions">
           <span role="status" className={pinFeedback ? 'pin-feedback' : 'sr-only'}>
             {pinFeedback ?? (hasPin ? 'Pin placed. Click the map to adjust.' : '')}
