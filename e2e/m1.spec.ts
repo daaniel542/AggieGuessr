@@ -2,7 +2,34 @@ import { expect, test, type Locator, type Page } from '@playwright/test'
 import fs from 'node:fs'
 import path from 'node:path'
 
-const BASE_ORIGIN = 'http://127.0.0.1:4173'
+import { createServer, type ViteDevServer } from 'vite'
+
+// The milestone checks intentionally exercise a known, single-round answer.
+// Keep their catalog isolated from the five-round gameplay tests.
+test.describe.configure({ mode: 'default' })
+let server: ViteDevServer
+let baseOrigin: string
+test.beforeAll(async () => {
+  const catalog = JSON.parse(fs.readFileSync('content/catalog.fixture.json', 'utf8'))
+  catalog.rounds = catalog.rounds.filter((round: { label: string }) =>
+    round.label === 'Mrak Hall across Lake Spafford')
+  server = await createServer({
+    mode: 'fixture',
+    server: { host: '127.0.0.1', port: 0, hmr: false },
+    plugins: [{
+      name: 'single-round-test',
+      enforce: 'pre',
+      load(id) {
+        if (id.endsWith('/catalog.fixture.json?raw')) {
+          return 'export default ' + JSON.stringify(JSON.stringify(catalog))
+        }
+      },
+    }],
+  })
+  await server.listen()
+  baseOrigin = new URL(server.resolvedUrls!.local[0]).origin
+})
+test.afterAll(async () => { await server?.close() })
 const SCREENSHOT_DIR = path.resolve(process.cwd(), 'test-results')
 
 interface Rect {
@@ -99,7 +126,7 @@ function attachGuards(page: Page) {
 
   page.on('response', (res) => {
     const url = res.url()
-    if (url.startsWith(BASE_ORIGIN)) {
+    if (url.startsWith(baseOrigin)) {
       localRequests.push({ url, status: res.status() })
     }
   })
@@ -108,7 +135,7 @@ function attachGuards(page: Page) {
     await page.route('**/*', async (route) => {
       const url = route.request().url()
       if (
-        url.startsWith(BASE_ORIGIN) ||
+        url.startsWith(baseOrigin) ||
         url.startsWith('data:') ||
         url.startsWith('blob:')
       ) {
@@ -187,7 +214,7 @@ test.describe('M1 AggieGuessr browser QA suite', () => {
     await guards.installNetworkBlock()
     await page.setViewportSize({ width: 1440, height: 900 })
 
-    await page.goto('/')
+    await page.goto(baseOrigin)
 
     const coverImg = page.locator('.home-screen__bg')
     await expect(coverImg).toBeVisible()
@@ -227,7 +254,7 @@ test.describe('M1 AggieGuessr browser QA suite', () => {
     await guards.installNetworkBlock()
     await page.setViewportSize({ width: 1440, height: 900 })
 
-    await page.goto('/')
+    await page.goto(baseOrigin)
     await page.getByRole('button', { name: 'Start game' }).dblclick()
 
     await waitForRoundReady(page)
@@ -248,7 +275,7 @@ test.describe('M1 AggieGuessr browser QA suite', () => {
     await guards.installNetworkBlock()
     await page.setViewportSize({ width: 1440, height: 900 })
 
-    await page.goto('/')
+    await page.goto(baseOrigin)
     await page.getByRole('button', { name: 'Start game' }).click()
     await waitForRoundReady(page)
 
@@ -295,7 +322,7 @@ test.describe('M1 AggieGuessr browser QA suite', () => {
     await guards.installNetworkBlock()
     await page.setViewportSize({ width: 1440, height: 900 })
 
-    await page.goto('/')
+    await page.goto(baseOrigin)
     await page.getByRole('button', { name: 'Start game' }).click()
     await waitForRoundReady(page)
 
@@ -344,7 +371,7 @@ test.describe('M1 AggieGuessr browser QA suite', () => {
     await guards.installNetworkBlock()
     await page.setViewportSize({ width: 1440, height: 900 })
 
-    await page.goto('/')
+    await page.goto(baseOrigin)
     await page.getByRole('button', { name: 'Start game' }).click()
     await waitForRoundReady(page)
 
@@ -377,7 +404,7 @@ test.describe('M1 AggieGuessr browser QA suite', () => {
     await guards.installNetworkBlock()
     await page.setViewportSize({ width: 1440, height: 900 })
 
-    await page.goto('/')
+    await page.goto(baseOrigin)
     await page.getByRole('button', { name: 'Start game' }).click()
     await waitForRoundReady(page)
 
@@ -451,7 +478,7 @@ test.describe('M1 AggieGuessr browser QA suite', () => {
     await guards.installNetworkBlock()
     await page.setViewportSize({ width: 1440, height: 900 })
 
-    await page.goto('/')
+    await page.goto(baseOrigin)
     await page.getByRole('button', { name: 'Start game' }).click()
     await waitForRoundReady(page)
 
@@ -538,7 +565,7 @@ test.describe('M1 AggieGuessr browser QA suite', () => {
     await guards.installNetworkBlock()
     await page.setViewportSize({ width: 1440, height: 900 })
 
-    await page.goto('/')
+    await page.goto(baseOrigin)
     await page.getByRole('button', { name: 'Start game' }).click()
     await waitForRoundReady(page)
 
@@ -595,7 +622,7 @@ test.describe('M1 AggieGuessr browser QA suite', () => {
     await guards.installNetworkBlock()
     await page.setViewportSize({ width: 1440, height: 900 })
 
-    await page.goto('/')
+    await page.goto(baseOrigin)
     await page.getByRole('button', { name: 'Start game' }).click()
     await waitForRoundReady(page)
 
@@ -628,7 +655,7 @@ test.describe('M1 AggieGuessr browser QA suite', () => {
     await page.clock.install()
     await page.setViewportSize({ width: 1440, height: 900 })
 
-    await page.goto('/')
+    await page.goto(baseOrigin)
     await page.getByRole('button', { name: 'Start game' }).click()
     await waitForRoundReady(page)
 
@@ -668,7 +695,7 @@ test.describe('M1 AggieGuessr browser QA suite', () => {
     await page.clock.install()
     await page.setViewportSize({ width: 1440, height: 900 })
 
-    await page.goto('/')
+    await page.goto(baseOrigin)
     await page.getByRole('button', { name: 'Start game' }).click()
     await waitForRoundReady(page)
 
@@ -705,7 +732,7 @@ test.describe('M1 AggieGuessr browser QA suite', () => {
     const viewport = { width: 1440, height: 900 }
     await page.setViewportSize(viewport)
 
-    await page.goto('/')
+    await page.goto(baseOrigin)
     await page.getByRole('button', { name: 'Start game' }).click()
     await waitForRoundReady(page)
 
@@ -801,7 +828,7 @@ test.describe('M1 AggieGuessr browser QA suite', () => {
     const viewport = { width: 1024, height: 600 }
     await page.setViewportSize(viewport)
 
-    await page.goto('/')
+    await page.goto(baseOrigin)
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'qa-home-1024x600.png') })
 
     await page.getByRole('button', { name: 'Start game' }).click()
@@ -905,7 +932,7 @@ test.describe('M1 AggieGuessr browser QA suite', () => {
     await guards.installNetworkBlock()
     await page.setViewportSize({ width: 1440, height: 900 })
 
-    await page.goto('/')
+    await page.goto(baseOrigin)
     await page.getByRole('button', { name: 'Start game' }).click()
     await waitForRoundReady(page)
     await clickMapOffset(page, 0.5, 0.5)
