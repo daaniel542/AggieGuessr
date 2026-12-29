@@ -50,7 +50,7 @@ interface LabelCandidate {
   readonly latLng: L.LatLng
   readonly fontSizePx: number
   readonly lineLength: number
-  readonly lineCoords?: readonly GeoJsonCoord[]
+  readonly linePoints?: readonly L.LatLng[]
 }
 
 function toLeafletBounds(bounds: Bounds): L.LatLngBounds {
@@ -233,7 +233,6 @@ function lineMidpoint(coords: readonly GeoJsonCoord[]): L.LatLng {
 
 function buildLabelCandidates(collection: MapFeatureCollection): LabelCandidate[] {
   const candidates: LabelCandidate[] = []
-  const bestRoadByName = new Map<string, LabelCandidate>()
 
   collection.features.forEach((feature, index) => {
     const { name, tier, layer, kind } = feature.properties
@@ -267,21 +266,20 @@ function buildLabelCandidates(collection: MapFeatureCollection): LabelCandidate[
         priority = tier === 2 ? 32 : 55
       }
 
-      const existing = bestRoadByName.get(normalizedName)
-      if (!existing || lineLength > existing.lineLength) {
-        bestRoadByName.set(normalizedName, {
-          id: `line-${index}`,
-          name,
-          normalizedName,
-          tier,
-          priority,
-          className,
-          latLng,
-          fontSizePx,
-          lineLength,
-          lineCoords: feature.geometry.coordinates,
-        })
-      }
+      // Keep shorter stretches available if the preferred segment is offscreen.
+      // The placement pass admits only one visible label per name.
+      candidates.push({
+        id: `line-${index}`,
+        name,
+        normalizedName,
+        tier,
+        priority,
+        className,
+        latLng,
+        fontSizePx,
+        lineLength,
+        linePoints: feature.geometry.coordinates.map(([lng, lat]) => L.latLng(lat, lng)),
+      })
       return
     }
 
@@ -327,10 +325,6 @@ function buildLabelCandidates(collection: MapFeatureCollection): LabelCandidate[
       lineLength: 0,
     })
   })
-
-  for (const road of bestRoadByName.values()) {
-    candidates.push(road)
-  }
 
   candidates.sort((a, b) => {
     if (a.tier !== b.tier) return a.tier - b.tier
@@ -396,6 +390,7 @@ export function CampusMap({
 }: CampusMapProps) {
   const wrapperRef = useRef<HTMLDivElement | null>(null)
   const mapElRef = useRef<HTMLDivElement | null>(null)
+  const visibleLabels = useRef(new Map<string, HTMLSpanElement>())
   const labelsElRef = useRef<HTMLDivElement | null>(null)
 
   const mapRef = useRef<L.Map | null>(null)
@@ -448,6 +443,7 @@ export function CampusMap({
 
     const size = map.getSize()
     if (size.x === 0 || size.y === 0) {
+      visibleLabels.current.clear()
       container.replaceChildren()
       return
     }
@@ -457,7 +453,17 @@ export function CampusMap({
     const mapBounds = map.getBounds()
     const placed: Box[] = []
     const seenNames = new Set<string>()
-    const fragment = document.createDocumentFragment()
+    const previous = visibleLabels.current
+    const next = new Map<string, HTMLSpanElement>()
+    const place = (id: string, className: string, text: string, point: L.Point) => {
+      const span = previous.get(id) ?? document.createElement('span')
+      if (span.className !== className) span.className = className
+      if (span.textContent !== text) span.textContent = text
+      span.style.left = Math.round(point.x) + 'px'
+      span.style.top = Math.round(point.y) + 'px'
+      if (!span.parentNode) container.appendChild(span)
+      next.set(id, span)
+    }
 
     // Give result markers and the distance priority over base-map labels.
     const result = revealResultRef.current
@@ -476,12 +482,7 @@ export function CampusMap({
         placed.push({ left: guess.x - 48, right: guess.x + 48, top: guess.y - 40, bottom: guess.y + 40 })
         if (guess.distanceTo(start) >= 110) {
           const mid = start.add(guess).divideBy(2)
-          const label = document.createElement('span')
-          label.className = 'campus-map__distance'
-          label.textContent = `${result.distanceMeters.toLocaleString('en-US')} m`
-          label.style.left = `${mid.x}px`
-          label.style.top = `${mid.y}px`
-          fragment.appendChild(label)
+          place('distance', 'campus-map__distance', `${result.distanceMeters.toLocaleString('en-US')} m`, mid)
           placed.push({ left: mid.x - 38, right: mid.x + 38, top: mid.y - 14, bottom: mid.y + 14 })
         }
       }
@@ -495,27 +496,10 @@ export function CampusMap({
       if (seenNames.has(candidate.normalizedName)) continue
 
       let targetLatLng = candidate.latLng
-      if (candidate.lineCoords && candidate.lineCoords.length >= 2) {
-        // Pick midpoint of points inside current viewport if available
-        let foundInside: L.LatLng | null = null
-        const midIdx = Math.floor(candidate.lineCoords.length / 2)
-        for (let offset = 0; offset < candidate.lineCoords.length; offset++) {
-          const idx =
-            offset % 2 === 0
-              ? midIdx + Math.floor(offset / 2)
-              : midIdx - Math.ceil(offset / 2)
-          if (idx < 0 || idx >= candidate.lineCoords.length) continue
-          const [lng, lat] = candidate.lineCoords[idx]
-          const ll = L.latLng(lat, lng)
-          if (mapBounds.contains(ll)) {
-            foundInside = ll
-            break
-          }
-        }
-        if (!foundInside) continue
-        targetLatLng = foundInside
-      } else if (!mapBounds.contains(targetLatLng)) {
-        continue
+      if (!mapBounds.contains(targetLatLng)) {
+        const visiblePoint = candidate.linePoints?.find(point => mapBounds.contains(point))
+        if (!visiblePoint) continue
+        targetLatLng = visiblePoint
       }
 
       const pt = map.latLngToContainerPoint(targetLatLng)
@@ -562,15 +546,13 @@ export function CampusMap({
       placed.push(box)
       seenNames.add(candidate.normalizedName)
 
-      const span = document.createElement('span')
-      span.className = `campus-map__label ${candidate.className}`
-      span.style.left = `${Math.round(pt.x)}px`
-      span.style.top = `${Math.round(pt.y)}px`
-      span.textContent = candidate.name
-      fragment.appendChild(span)
+      place(candidate.id, `campus-map__label ${candidate.className}`, candidate.name, pt)
     }
 
-    container.replaceChildren(fragment)
+    for (const [id, span] of previous) {
+      if (!next.has(id)) span.remove()
+    }
+    visibleLabels.current = next
   }, [])
 
   const fitCampusBounds = useCallback(() => {
