@@ -21,32 +21,32 @@ function parseHostPort(
 }
 
 export function getFirebaseDailyEnvConfig(): DailyClientConfig | null {
-  const env = import.meta.env
-  const useEmulators = env.VITE_USE_FIREBASE_EMULATORS === 'true'
-  const projectId = env.VITE_FIREBASE_PROJECT_ID?.trim() || ''
-  const apiKey = env.VITE_FIREBASE_API_KEY?.trim() || ''
-  const authDomain = env.VITE_FIREBASE_AUTH_DOMAIN?.trim() || ''
-  const appId = env.VITE_FIREBASE_APP_ID?.trim() || ''
+  const isDev = import.meta.env.DEV
+  const useEmulators = isDev && import.meta.env.VITE_USE_FIREBASE_EMULATORS === 'true'
+  const projectId = import.meta.env.VITE_FIREBASE_PROJECT_ID?.trim() || ''
+  const apiKey = import.meta.env.VITE_FIREBASE_API_KEY?.trim() || ''
+  const authDomain = import.meta.env.VITE_FIREBASE_AUTH_DOMAIN?.trim() || ''
+  const appId = import.meta.env.VITE_FIREBASE_APP_ID?.trim() || ''
 
   if (useEmulators) {
-    const resolvedProjectId = projectId || 'demo-aggieguessr'
-    const authHostRaw = env.VITE_FIREBASE_AUTH_EMULATOR_HOST?.trim()
+    const resolvedProjectId = 'demo-aggieguessr'
+    const authHostRaw = import.meta.env.VITE_FIREBASE_AUTH_EMULATOR_HOST?.trim()
     const authHost = authHostRaw
       ? authHostRaw.startsWith('http')
         ? authHostRaw
         : `http://${authHostRaw}`
       : 'http://127.0.0.1:9099'
     const fnEndpoint = parseHostPort(
-      env.VITE_FIREBASE_FUNCTIONS_EMULATOR_HOST?.trim(),
+      import.meta.env.VITE_FIREBASE_FUNCTIONS_EMULATOR_HOST?.trim(),
       '127.0.0.1',
       5001,
     )
     return {
       projectId: resolvedProjectId,
-      region: env.VITE_FIREBASE_REGION?.trim() || DEFAULT_REGION,
-      apiKey: apiKey || 'demo-api-key',
-      authDomain: authDomain || `${resolvedProjectId}.firebaseapp.com`,
-      appId: appId || '1:000000000000:web:demoaggieguessr',
+      region: import.meta.env.VITE_FIREBASE_REGION?.trim() || DEFAULT_REGION,
+      apiKey: 'demo-api-key',
+      authDomain: `${resolvedProjectId}.firebaseapp.com`,
+      appId: '1:000000000000:web:demoaggieguessr',
       useEmulators: true,
       emulators: {
         authHost,
@@ -60,7 +60,9 @@ export function getFirebaseDailyEnvConfig(): DailyClientConfig | null {
     return null
   }
 
-  const rawDebugToken = env.VITE_FIREBASE_APPCHECK_DEBUG_TOKEN?.trim()
+  const rawDebugToken = isDev
+    ? import.meta.env.VITE_FIREBASE_APPCHECK_DEBUG_TOKEN?.trim()
+    : undefined
   const appCheckDebugToken =
     rawDebugToken === 'true'
       ? true
@@ -70,21 +72,21 @@ export function getFirebaseDailyEnvConfig(): DailyClientConfig | null {
 
   return {
     projectId,
-    region: env.VITE_FIREBASE_REGION?.trim() || DEFAULT_REGION,
+    region: import.meta.env.VITE_FIREBASE_REGION?.trim() || DEFAULT_REGION,
     apiKey,
     authDomain,
     appId,
-    ...(env.VITE_FIREBASE_STORAGE_BUCKET?.trim()
-      ? { storageBucket: env.VITE_FIREBASE_STORAGE_BUCKET.trim() }
+    ...(import.meta.env.VITE_FIREBASE_STORAGE_BUCKET?.trim()
+      ? { storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET.trim() }
       : {}),
-    ...(env.VITE_FIREBASE_MESSAGING_SENDER_ID?.trim()
-      ? { messagingSenderId: env.VITE_FIREBASE_MESSAGING_SENDER_ID.trim() }
+    ...(import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID?.trim()
+      ? { messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID.trim() }
       : {}),
-    ...(env.VITE_FIREBASE_MEASUREMENT_ID?.trim()
-      ? { measurementId: env.VITE_FIREBASE_MEASUREMENT_ID.trim() }
+    ...(import.meta.env.VITE_FIREBASE_MEASUREMENT_ID?.trim()
+      ? { measurementId: import.meta.env.VITE_FIREBASE_MEASUREMENT_ID.trim() }
       : {}),
-    ...(env.VITE_FIREBASE_APPCHECK_SITE_KEY?.trim()
-      ? { appCheckSiteKey: env.VITE_FIREBASE_APPCHECK_SITE_KEY.trim() }
+    ...(import.meta.env.VITE_FIREBASE_APPCHECK_SITE_KEY?.trim()
+      ? { appCheckSiteKey: import.meta.env.VITE_FIREBASE_APPCHECK_SITE_KEY.trim() }
       : {}),
     ...(appCheckDebugToken !== undefined ? { appCheckDebugToken } : {}),
     useEmulators: false,
@@ -96,8 +98,13 @@ export function getFirebaseDailyEnvConfig(): DailyClientConfig | null {
   }
 }
 
+function configuredBackend(): DailyClientConfig | null {
+  const config = getFirebaseDailyEnvConfig()
+  return __BUILD_PROFILE__ === 'fixture' && !config?.useEmulators ? null : config
+}
+
 export function isFirebaseDailyConfigured(): boolean {
-  return getFirebaseDailyEnvConfig() !== null
+  return configuredBackend() !== null
 }
 
 export async function loadDailyClient(
@@ -106,7 +113,7 @@ export async function loadDailyClient(
     readonly distanceMeters?: (a: DailyPoint, b: DailyPoint) => number
   },
 ): Promise<DailyClient> {
-  const firebaseConfig = getFirebaseDailyEnvConfig()
+  const firebaseConfig = configuredBackend()
   if (firebaseConfig) {
     const { createFirebaseDailyClient } = await import('./firebaseClient')
     return createFirebaseDailyClient(firebaseConfig)

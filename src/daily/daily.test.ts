@@ -17,6 +17,7 @@ import {
   createOperationId,
   createSingleFlight,
   DailyClientError,
+  getFirebaseDailyEnvConfig,
   isTransientError,
   loadPendingOperation,
   loadPendingPin,
@@ -416,6 +417,55 @@ describe('retryWithBackoff and createSingleFlight', () => {
       ),
     ).toBe(false)
     expect(isTransientError({ code: 'functions/unavailable' })).toBe(true)
+  })
+
+  it('does not treat resource-exhausted or rate_limited errors as transient/retryable', async () => {
+    expect(isTransientError({ code: 'resource-exhausted' })).toBe(false)
+    expect(isTransientError({ code: 'functions/resource-exhausted' })).toBe(false)
+    expect(
+      isTransientError(
+        new DailyClientError('rate_limited', 'Too many requests', {
+          retryable: true,
+        }),
+      ),
+    ).toBe(false)
+
+    const mappedRateLimit = mapFirebaseError({
+      code: 'functions/resource-exhausted',
+      message: 'Rate limit exceeded',
+    })
+    let calls = 0
+    await expect(
+      retryWithBackoff(
+        async () => {
+          calls += 1
+          throw mappedRateLimit
+        },
+        {
+          maxAttempts: 4,
+          sleep: async () => {},
+        },
+      ),
+    ).rejects.toThrow(/Rate limit exceeded/)
+    expect(calls).toBe(1)
+  })
+
+  it('gates emulator mode and App Check debug token on import.meta.env.DEV', () => {
+    vi.stubEnv('DEV', false)
+    vi.stubEnv('VITE_USE_FIREBASE_EMULATORS', 'true')
+    vi.stubEnv('VITE_FIREBASE_PROJECT_ID', 'prod-project')
+    vi.stubEnv('VITE_FIREBASE_API_KEY', 'prod-api-key')
+    vi.stubEnv('VITE_FIREBASE_AUTH_DOMAIN', 'prod-project.firebaseapp.com')
+    vi.stubEnv('VITE_FIREBASE_APP_ID', '1:123:web:abc')
+    vi.stubEnv('VITE_FIREBASE_APPCHECK_DEBUG_TOKEN', 'secret-debug-token')
+    try {
+      const cfg = getFirebaseDailyEnvConfig()
+      expect(cfg).not.toBeNull()
+      expect(cfg?.useEmulators).toBe(false)
+      expect(cfg?.appCheckDebugToken).toBeUndefined()
+    } finally {
+      vi.unstubAllEnvs()
+    }
   })
 
   it('collapses concurrent requests into a single in-flight call and clears after settle', async () => {

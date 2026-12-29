@@ -344,6 +344,8 @@ function createPinIcon(variant: 'you' | 'start' | 'combined', label: string): L.
     .replaceAll('&', '&amp;')
     .replaceAll('<', '&lt;')
     .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;')
   return L.divIcon({
     className: 'campus-map__pin-icon',
     iconSize: [0, 0],

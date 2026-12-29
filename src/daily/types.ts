@@ -111,11 +111,13 @@ export interface GetDailyOptions {
   readonly forceRefresh?: boolean
 }
 
+export type ClientDailyResponse = GetDailyResponse & { readonly cachedAtMs?: number }
+
 export interface DailyClient {
   readonly mode: 'firebase' | 'fixture'
   readonly projectId: string
   getIdentity(): Promise<DailyIdentity>
-  getDaily(options?: GetDailyOptions): Promise<GetDailyResponse>
+  getDaily(options?: GetDailyOptions): Promise<ClientDailyResponse>
   beginRound(request: BeginRoundRequest): Promise<BeginRoundResponse>
   submitRound(request: SubmitRoundRequest): Promise<SubmitRoundResponse>
 }

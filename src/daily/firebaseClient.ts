@@ -41,6 +41,8 @@ import {
 } from './firebaseHelpers'
 import { createSingleFlight } from './operations'
 import {
+  DailyClientError,
+  type ClientDailyResponse,
   type DailyClient,
   type DailyClientConfig,
   type DailyIdentity,
@@ -69,14 +71,24 @@ function getOrCreateApp(config: DailyClientConfig): FirebaseApp {
 
 function maybeInitAppCheck(app: FirebaseApp, config: DailyClientConfig): void {
   if (config.useEmulators || initializedAppCheckApps.has(app)) return
-  if (!config.appCheckSiteKey) return
-  if (config.appCheckDebugToken && typeof self !== 'undefined') {
+  if (!config.appCheckSiteKey) {
+    throw new DailyClientError(
+      'app_check_failed',
+      'App Check site key is missing for this build.',
+      { retryable: false },
+    )
+  }
+  if (
+    import.meta.env.DEV &&
+    config.appCheckDebugToken &&
+    typeof self !== 'undefined'
+  ) {
     ;(self as unknown as Record<string, unknown>).FIREBASE_APPCHECK_DEBUG_TOKEN =
       config.appCheckDebugToken
   }
   initializeAppCheck(app, {
     provider: new ReCaptchaEnterpriseProvider(config.appCheckSiteKey),
-    isTokenAutoRefreshEnabled: true,
+    isTokenAutoRefreshEnabled: false,
   })
   initializedAppCheckApps.add(app)
 }
@@ -244,8 +256,8 @@ export function createFirebaseDailyClient(
 
     getIdentity: ensureSignedIn,
 
-    async getDaily(opts: GetDailyOptions = {}): Promise<GetDailyResponse> {
-      const key = `getDaily:${opts.day ?? 'today'}:${opts.bypassStatsCache ? 'fresh' : 'cached'}`
+    async getDaily(opts: GetDailyOptions = {}): Promise<ClientDailyResponse> {
+      const key = `getDaily:${opts.day ?? 'today'}:${opts.bypassStatsCache || opts.forceRefresh ? 'fresh' : 'cached'}`
       return singleFlight.run(key, async () => {
         const identity = await ensureSignedIn()
         const nowMs = Date.now()
@@ -269,6 +281,8 @@ export function createFirebaseDailyClient(
             if (cachedStats && !cachedStats.stale) {
               return {
                 ...lastCompletedResponse,
+                serverTimeMs: nowMs,
+                cachedAtMs: cachedStats.snapshot.fetchedAtMs,
                 stats: cachedStats.snapshot.stats,
               }
             }
@@ -290,8 +304,9 @@ export function createFirebaseDailyClient(
               nowMs,
             })
             if (cachedPersonal && cachedStats && !cachedStats.stale) {
-              const hydrated: GetDailyResponse = {
-                serverTimeMs: cachedStats.snapshot.fetchedAtMs,
+              const hydrated: ClientDailyResponse = {
+                serverTimeMs: nowMs,
+                cachedAtMs: cachedStats.snapshot.fetchedAtMs,
                 day: cachedPersonal.day,
                 resetAtMs: cachedPersonal.resetAtMs,
                 revision: cachedPersonal.revision,

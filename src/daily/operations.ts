@@ -23,20 +23,18 @@ const TRANSIENT_FIREBASE_CODES = new Set([
   'unavailable',
   'deadline-exceeded',
   'internal',
-  'resource-exhausted',
   'aborted',
   'unknown',
   'functions/unavailable',
   'functions/deadline-exceeded',
   'functions/internal',
-  'functions/resource-exhausted',
   'functions/aborted',
   'functions/unknown',
 ])
 
 export function isTransientError(error: unknown): boolean {
   if (error instanceof DailyClientError) {
-    return error.retryable
+    return error.retryable && error.code !== 'rate_limited'
   }
   if (typeof error === 'object' && error !== null) {
     const maybeCode = (error as { code?: unknown }).code

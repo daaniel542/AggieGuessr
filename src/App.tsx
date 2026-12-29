@@ -17,7 +17,6 @@ import {
   type DailyRoundResult,
   type DailySafeMedia,
   type DailyStatsSummary,
-  type GetDailyResponse,
 } from '../shared/daily'
 import {
   LOAD_TIMEOUT_MS,
@@ -50,6 +49,7 @@ import {
   savePendingPin,
   savePersonalResults,
   shouldResetActiveRoundOnSync,
+  type ClientDailyResponse,
   type DailyClient,
   type DailyIdentity,
   type PendingOperation,
@@ -218,7 +218,8 @@ export function App() {
   )
   const catalog = catalogResult?.ok ? catalogResult.catalog : null
   const storage = useMemo(() => getSafeLocalStorage(), [])
-  const syncChannel = useMemo(() => createDailySyncChannel(), [])
+  const syncChannelRef = useRef<ReturnType<typeof createDailySyncChannel> | null>(null)
+  const loadGenerationRef = useRef(0)
 
   const clientRef = useRef<DailyClient | null>(null)
   const identityRef = useRef<DailyIdentity | null>(null)
@@ -226,8 +227,10 @@ export function App() {
   const pendingNextMediaRef = useRef<DailySafeMedia | null>(null)
   const beginLockKeyRef = useRef<string | null>(null)
   const beginGenerationRef = useRef(0)
+  const beginReconcileAttemptsRef = useRef(new Map<string, number>())
+  const timeoutSubmittedKeyRef = useRef<string | null>(null)
   const pendingSubmitActiveRef = useRef(false)
-  const submitLockRef = useRef(false)
+  const submitLockRef = useRef<symbol | null>(null)
   const startLockRef = useRef(false)
   const midnightReloadedDayRef = useRef<string | null>(null)
   const phaseRef = useRef<Phase>('home')
@@ -274,10 +277,10 @@ export function App() {
   }, [])
 
   useEffect(() => {
-    return () => {
-      syncChannel.close()
-    }
-  }, [syncChannel])
+    if (phase !== 'home' || !session) return
+    const timer = window.setInterval(() => setNowMs(Date.now()), 1_000)
+    return () => window.clearInterval(timer)
+  }, [phase, session])
 
   const resetRoundUiState = useCallback(() => {
     setMapHidden(false)
@@ -292,10 +295,12 @@ export function App() {
     (
       client: DailyClient,
       identity: DailyIdentity,
-      response: GetDailyResponse,
+      response: ClientDailyResponse,
       options?: { preserveStats?: boolean; statsStateOverride?: 'ready' | 'unavailable' },
     ): DailySession => {
       const localNow = Date.now()
+      setNowMs(localNow)
+      const fetchedAtMs = response.cachedAtMs ?? response.serverTimeMs
       const serverOffsetMs = response.serverTimeMs - localNow
       const previous = sessionRef.current
 
@@ -312,7 +317,7 @@ export function App() {
             day: response.day,
             revision: response.revision,
             stats: response.stats,
-            fetchedAtMs: response.serverTimeMs,
+            fetchedAtMs,
             resetAtMs: response.resetAtMs,
           })
           statsState = options?.statsStateOverride ?? 'ready'
@@ -343,7 +348,7 @@ export function App() {
           results: response.results,
           totalScore: response.totalScore,
           resetAtMs: response.resetAtMs,
-          cachedAtMs: response.serverTimeMs,
+          cachedAtMs: fetchedAtMs,
         })
       }
 
@@ -381,7 +386,8 @@ export function App() {
     ) => {
       const client = clientRef.current
       if (!client || submitLockRef.current) return
-      submitLockRef.current = true
+      const submission = Symbol()
+      submitLockRef.current = submission
       setIsSubmitting(true)
       setRoundError(null)
 
@@ -391,6 +397,17 @@ export function App() {
         day: targetSession.day,
         revision: targetSession.revision,
         index,
+      }
+
+      const stillCurrent = () => {
+        const active = sessionRef.current
+        return (
+          submitLockRef.current === submission &&
+          active?.day === targetSession.day &&
+          active.revision === targetSession.revision &&
+          active.uid === targetSession.uid &&
+          active.currentIndex === index
+        )
       }
 
       const persisted: PendingOperation =
@@ -409,6 +426,7 @@ export function App() {
       try {
         const response = await retryWithBackoff(
           (attempt) => {
+            if (!stillCurrent()) throw new DOMException('Round changed', 'AbortError')
             savePendingOperation(storage, { ...persisted, attempts: attempt })
             return client.submitRound({
               day: persisted.day,
@@ -425,6 +443,7 @@ export function App() {
         clearPendingOperation(storage, opScope)
         clearPendingPin(storage, opScope)
 
+        if (!stillCurrent()) return
         const serverOffsetMs = response.serverTimeMs - Date.now()
         const isCompleted = response.status === 'completed'
         const statsUpdatedAtMs = response.stats
@@ -477,6 +496,7 @@ export function App() {
         setActiveDeadlineMs(null)
         setGuessPoint(persisted.pin)
         beginLockKeyRef.current = null
+        timeoutSubmittedKeyRef.current = null
 
         const acceptedResult =
           response.result ?? response.results[response.results.length - 1] ?? null
@@ -489,7 +509,7 @@ export function App() {
           setPhaseSync('home')
         }
 
-        syncChannel.publish({
+        syncChannelRef.current?.publish({
           type: isCompleted ? 'attempt_completed' : 'round_submitted',
           projectId: targetSession.projectId,
           uid: targetSession.uid,
@@ -498,12 +518,17 @@ export function App() {
           status: response.status,
         })
       } catch (error) {
+        if (!stillCurrent()) return
         if (isReconcileError(error)) {
           clearPendingOperation(storage, opScope)
           clearPendingPin(storage, opScope)
+          // Keep the timeout latched until the server has actually reconciled.
           try {
             const fresh = await client.getDaily({ forceRefresh: true })
             const identity = identityRef.current ?? (await client.getIdentity())
+            if (!stillCurrent()) return
+            timeoutSubmittedKeyRef.current = null
+            startLockRef.current = false
             const reconciled = applyDailyResponse(client, identity, fresh)
             setActiveDeadlineMs(null)
             if (reconciled.status === 'completed') {
@@ -518,6 +543,7 @@ export function App() {
               )
             }
           } catch (reconcileError) {
+            if (!stillCurrent()) return
             setRoundError({
               code: 'asset_load',
               message: errorMessageOf(
@@ -539,12 +565,14 @@ export function App() {
           })
         }
       } finally {
-        pendingSubmitActiveRef.current = false
-        submitLockRef.current = false
-        setIsSubmitting(false)
+        if (submitLockRef.current === submission) {
+          pendingSubmitActiveRef.current = false
+          submitLockRef.current = null
+          setIsSubmitting(false)
+        }
       }
     },
-    [applyDailyResponse, setPhaseSync, setSessionSync, storage, syncChannel],
+    [applyDailyResponse, setPhaseSync, setSessionSync, storage],
   )
 
   const enterRound = useCallback(
@@ -578,6 +606,7 @@ export function App() {
       setMapExpanded(false)
       resetRoundUiState()
       beginLockKeyRef.current = null
+      timeoutSubmittedKeyRef.current = null
       setRoundToken((token) => token + 1)
       setPhaseSync('loading')
 
@@ -600,6 +629,7 @@ export function App() {
       keepCurrentPhase?: boolean
       initialBoot?: boolean
     }) => {
+      const generation = ++loadGenerationRef.current
       if (!options?.initialBoot) {
         setLoadError(null)
         if (!options?.keepCurrentPhase) {
@@ -625,7 +655,14 @@ export function App() {
             }),
           { maxAttempts: 2, baseDelayMs: 300, maxDelayMs: 1_500 },
         )
+        if (generation !== loadGenerationRef.current) return
         const previousSession = sessionRef.current
+        if (previousSession && response.day < previousSession.day) return
+        if (
+          previousSession?.day === response.day &&
+          previousSession.revision === response.revision &&
+          response.currentIndex < previousSession.currentIndex
+        ) return
         const nextSession = applyDailyResponse(client, identity, response, {
           preserveStats: true,
         })
@@ -636,7 +673,11 @@ export function App() {
             previousSession !== null && previousSession.day !== nextSession.day
           pendingNextMediaRef.current = null
           pendingSubmitActiveRef.current = false
+          submitLockRef.current = null
+          setIsSubmitting(false)
           beginLockKeyRef.current = null
+          beginReconcileAttemptsRef.current.clear()
+          timeoutSubmittedKeyRef.current = null
           setActiveIndex(nextSession.currentIndex)
           setActiveMedia(null)
           setActiveDeadlineMs(null)
@@ -673,6 +714,7 @@ export function App() {
           setPhaseSync('recap')
         }
       } catch (error) {
+        if (generation !== loadGenerationRef.current) return
         const message = errorMessageOf(
           error,
           'Unable to load today’s daily challenge. Please retry.',
@@ -686,8 +728,10 @@ export function App() {
           setLoadError(message)
         }
       } finally {
-        setBooting(false)
-        startLockRef.current = false
+        if (generation === loadGenerationRef.current) {
+          setBooting(false)
+          startLockRef.current = false
+        }
       }
     },
     [
@@ -724,7 +768,7 @@ export function App() {
         sceneReadyToken,
         lockKey,
         activeLockKey: beginLockKeyRef.current,
-        submitInFlight: submitLockRef.current,
+        submitInFlight: submitLockRef.current !== null,
         pendingSubmitActive: pendingSubmitActiveRef.current,
       })
     ) {
@@ -777,13 +821,22 @@ export function App() {
         setActiveDeadlineMs(response.deadlineMs)
         setNowMs(Date.now())
         setRoundError(null)
+        beginReconcileAttemptsRef.current.delete(
+          `${session.day}:${session.revision}:${activeIndex}`,
+        )
         setPhaseSync('guessing')
       } catch (error) {
         if (cancelled || generation !== beginGenerationRef.current) return
         beginLockKeyRef.current = null
         if (isReconcileError(error)) {
-          void loadDailyState({ forceRefresh: true })
-          return
+          const reconcileKey = `${session.day}:${session.revision}:${activeIndex}`
+          const attempts =
+            beginReconcileAttemptsRef.current.get(reconcileKey) ?? 0
+          if (attempts < 1) {
+            beginReconcileAttemptsRef.current.set(reconcileKey, attempts + 1)
+            void loadDailyState({ forceRefresh: true })
+            return
+          }
         }
         setPhaseSync('error')
         setRoundError({
@@ -820,11 +873,17 @@ export function App() {
   useEffect(() => {
     if (phase !== 'guessing' || activeDeadlineMs === null || !session) return
 
+    const roundKey = `${session.day}:${session.revision}:${activeIndex}`
     const tick = () => {
       const localNow = Date.now()
       setNowMs(localNow)
       const serverNow = localNow + session.serverOffsetMs
-      if (serverNow >= activeDeadlineMs && !submitLockRef.current) {
+      if (
+        serverNow >= activeDeadlineMs &&
+        !submitLockRef.current &&
+        timeoutSubmittedKeyRef.current !== roundKey
+      ) {
+        timeoutSubmittedKeyRef.current = roundKey
         setFrozenRemainingSeconds(0)
         void submitRoundWithPersistence(session, activeIndex, guessPoint)
       }
@@ -875,12 +934,15 @@ export function App() {
         void loadDailyState({ bypassStatsCache: true, forceRefresh: true })
         return
       }
+      const roundKey = `${current.day}:${current.revision}:${activeIndex}`
       if (
         phase === 'guessing' &&
         activeDeadlineMs !== null &&
         serverNow >= activeDeadlineMs &&
-        !submitLockRef.current
+        !submitLockRef.current &&
+        timeoutSubmittedKeyRef.current !== roundKey
       ) {
+        timeoutSubmittedKeyRef.current = roundKey
         setFrozenRemainingSeconds(0)
         void submitRoundWithPersistence(current, activeIndex, guessPoint)
       }
@@ -932,7 +994,9 @@ export function App() {
 
   // Cross-tab completion and submission synchronization.
   useEffect(() => {
-    return syncChannel.subscribe((message) => {
+    const channel = createDailySyncChannel()
+    syncChannelRef.current = channel
+    const unsubscribe = channel.subscribe((message) => {
       const current = sessionRef.current
       if (!current) return
       if (
@@ -953,7 +1017,12 @@ export function App() {
         })
       }
     })
-  }, [loadDailyState, syncChannel])
+    return () => {
+      unsubscribe()
+      channel.close()
+      syncChannelRef.current = null
+    }
+  }, [loadDailyState])
 
   // Guard hanging initial loads with headroom above WalkViewer's own fallback timer.
   useEffect(() => {
@@ -1075,6 +1144,9 @@ export function App() {
     }
     if (activeDeadlineMs === null) {
       beginLockKeyRef.current = null
+      beginReconcileAttemptsRef.current.delete(
+        `${session.day}:${session.revision}:${activeIndex}`,
+      )
       resetRoundUiState()
       setMapReadyToken(null)
       setSceneReadyToken(null)
@@ -1082,7 +1154,9 @@ export function App() {
       setPhaseSync('loading')
       return
     }
+    timeoutSubmittedKeyRef.current = null
     setRoundError(null)
+    void loadDailyState({ forceRefresh: true })
   }, [
     activeDeadlineMs,
     activeIndex,
@@ -1122,17 +1196,22 @@ export function App() {
     try {
       const response = await client.getDaily({ bypassStatsCache: true })
       const identity = identityRef.current ?? (await client.getIdentity())
+      if (sessionRef.current?.day !== current.day || sessionRef.current.revision !== current.revision) return
+      if (response.day !== current.day || response.revision !== current.revision) {
+        await loadDailyState({ forceRefresh: true })
+        return
+      }
       applyDailyResponse(client, identity, response, {
         preserveStats: true,
         statsStateOverride: response.stats ? 'ready' : 'unavailable',
       })
     } catch {
       const latest = sessionRef.current
-      if (latest) {
+      if (latest?.day === current.day && latest.revision === current.revision) {
         setSessionSync({ ...latest, statsState: 'unavailable' })
       }
     }
-  }, [applyDailyResponse, setSessionSync])
+  }, [applyDailyResponse, loadDailyState, setSessionSync])
 
   const handleResetView = useCallback(() => {
     setResetSignal((count) => count + 1)
