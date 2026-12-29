@@ -5,7 +5,11 @@ import './photo-info.css'
 function License({ credit }: { credit: Credit }) {
   return (
     <p>
-      <a href={credit.sourceUrl} target="_blank" rel="noopener noreferrer">{credit.creator}</a>
+      {credit.sourceUrl ? (
+        <a href={credit.sourceUrl} target="_blank" rel="noopener noreferrer">{credit.creator}</a>
+      ) : (
+        <span>{credit.creator}</span>
+      )}
       {' · '}
       {credit.licenseUrl ? (
         <a href={credit.licenseUrl} target="_blank" rel="noopener noreferrer">{credit.license}</a>

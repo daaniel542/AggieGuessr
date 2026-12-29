@@ -2,25 +2,60 @@ import {
   useCallback,
   useEffect,
   useMemo,
-  useReducer,
   useRef,
   useState,
 } from 'react'
 import {
+  DAILY_ROUND_COUNT,
+  DAILY_ROUND_DURATION_SECONDS,
+  DEFAULT_DAILY_BOUNDS,
+  MAX_ROUND_POINTS,
+  type DailyAttemptStatus,
+  type DailyBounds,
+  type DailyDateKey,
+  type DailyPoint,
+  type DailyRoundResult,
+  type DailySafeMedia,
+  type DailyStatsSummary,
+  type GetDailyResponse,
+} from '../shared/daily'
+import {
   LOAD_TIMEOUT_MS,
-  ROUND_DURATION_SECONDS,
   type AppError,
+  type Asset,
+  type Credit,
   type CreditEntry,
+  type Phase,
   type Point,
+  type Round,
+  type RoundResult,
   type SceneStatus,
 } from './contracts'
 import { loadCatalog } from './content/loader'
 import {
+  cacheStatsIfPresent,
+  canStartBeginRound,
+  clearPendingOperation,
+  clearPendingPin,
+  createDailySyncChannel,
+  createOperationId,
+  DailyClientError,
+  getSafeLocalStorage,
+  loadDailyClient,
+  loadPendingOperation,
+  loadPendingPin,
+  loadStatsSnapshot,
+  retryWithBackoff,
+  savePendingOperation,
+  savePendingPin,
+  savePersonalResults,
+  shouldResetActiveRoundOnSync,
+  type DailyClient,
+  type DailyIdentity,
+  type PendingOperation,
+} from './daily'
+import {
   computeRemainingSeconds,
-  computeTotalScore,
-  createInitialGameState,
-  drawRoundOrder,
-  gameReducer,
   isCriticalTime,
   isWarningTime,
 } from './game'
@@ -37,30 +72,182 @@ const DEFAULT_SCENE_STATUS: SceneStatus = {
   stepError: null,
 }
 
-export function App() {
-  const catalogResult = useMemo(() => loadCatalog(__BUILD_PROFILE__), [])
-  const catalog = catalogResult.ok ? catalogResult.catalog : null
+const MAX_TIMEOUT_MS = 2_147_483_647
 
-  const roundsById = useMemo(() => {
-    const record: Record<string, NonNullable<typeof catalog>['rounds'][number]> =
-      {}
-    if (catalog) {
-      for (const round of catalog.rounds) {
-        record[round.id] = round
+interface DailySession {
+  readonly projectId: string
+  readonly uid: string
+  readonly day: DailyDateKey
+  readonly revision: string
+  readonly resetAtMs: number
+  readonly serverOffsetMs: number
+  readonly bounds: DailyBounds
+  readonly totalRounds: number
+  readonly status: DailyAttemptStatus
+  readonly currentIndex: number
+  readonly currentDeadlineMs: number | null
+  readonly currentMedia: DailySafeMedia | null
+  readonly results: readonly DailyRoundResult[]
+  readonly totalScore: number
+  readonly stats: DailyStatsSummary | null
+  readonly statsState: 'ready' | 'loading' | 'unavailable'
+  readonly statsUpdatedAtMs: number | null
+}
+
+function toSafeViewerRound(media: DailySafeMedia): Round {
+  if (media.round.kind === 'photo') {
+    return {
+      kind: 'photo',
+      id: media.round.id,
+      label: '',
+      assetId: media.round.assetId,
+      camera: { lat: 0, lng: 0 },
+    }
+  }
+  return {
+    kind: 'walk',
+    id: media.round.id,
+    label: '',
+    startNodeId: media.round.startNodeId,
+    initialYaw: media.round.initialYaw,
+    initialPitch: media.round.initialPitch,
+    fallbackAssetId: media.round.fallbackAssetId,
+    nodes: media.round.nodes.map((node) => ({
+      id: node.id,
+      sphereAssetId: node.sphereAssetId,
+      links: [...node.links],
+      camera: { lat: 0, lng: 0 },
+    })),
+  }
+}
+
+function toViewerAssets(
+  media: DailySafeMedia,
+): Readonly<Record<string, Asset>> {
+  return media.assets as unknown as Readonly<Record<string, Asset>>
+}
+
+function toRoundResult(result: DailyRoundResult): RoundResult {
+  return {
+    roundId: result.roundId,
+    roundNumber: result.roundNumber,
+    label: result.label,
+    kind: result.kind,
+    startPoint: result.startPoint,
+    guessPoint: result.guessPoint,
+    distanceMeters: result.distanceMeters,
+    points: result.points,
+    reason: result.reason,
+    ...(result.revealNote !== undefined
+      ? { revealNote: result.revealNote }
+      : {}),
+  }
+}
+
+function buildPhotosByRound(
+  results: readonly DailyRoundResult[],
+  fallbackAssets?: Readonly<Record<string, Asset>>,
+): Record<string, Asset> {
+  const out: Record<string, Asset> = {}
+  for (const result of results) {
+    if (result.media) {
+      const assetId =
+        result.media.round.kind === 'photo'
+          ? result.media.round.assetId
+          : result.media.round.fallbackAssetId
+      const asset = result.media.assets[assetId]
+      if (asset) {
+        out[result.roundId] = asset as unknown as Asset
+        continue
       }
     }
-    return record
-  }, [catalog])
+    if (fallbackAssets) {
+      // Only used if a legacy fixture result omits embedded safe media.
+      const candidate = Object.values(fallbackAssets).find(
+        (asset) => asset.kind === 'photo' && asset.id.includes(result.roundId),
+      )
+      if (candidate) {
+        out[result.roundId] = candidate
+      }
+    }
+  }
+  return out
+}
 
-  const [state, rawDispatch] = useReducer(
-    (current: ReturnType<typeof createInitialGameState>, action: Parameters<typeof gameReducer>[1]) =>
-      gameReducer(current, action, {
-        distanceMeters: leafletDistanceMeters,
-        roundsById,
-      }),
-    undefined,
-    createInitialGameState,
+function buildCredits(results: readonly DailyRoundResult[]): CreditEntry[] {
+  const entries: CreditEntry[] = []
+  const seen = new Set<string>()
+  for (const result of results) {
+    if (!result.media) continue
+    for (const asset of Object.values(result.media.assets)) {
+      const key = `${result.roundId}:${asset.id}`
+      if (seen.has(key)) continue
+      seen.add(key)
+      entries.push({
+        roundId: result.roundId,
+        id: asset.id,
+        label: `${result.label} (Round ${result.roundNumber})`,
+        credit: asset.credit as unknown as Credit,
+      })
+    }
+  }
+  return entries
+}
+
+function errorMessageOf(error: unknown, fallback: string): string {
+  if (error instanceof DailyClientError) return error.message
+  if (error instanceof Error && error.message.length > 0) return error.message
+  return fallback
+}
+
+function isReconcileError(error: unknown): boolean {
+  return (
+    error instanceof DailyClientError &&
+    (error.code === 'stale_day' ||
+      error.code === 'stale_revision' ||
+      error.code === 'round_out_of_order' ||
+      error.code === 'attempt_expired' ||
+      error.code === 'attempt_completed')
   )
+}
+
+export function App() {
+  const catalogResult = useMemo(
+    () => (__BUILD_PROFILE__ === 'fixture' ? loadCatalog(__BUILD_PROFILE__) : null),
+    [],
+  )
+  const catalog = catalogResult?.ok ? catalogResult.catalog : null
+  const storage = useMemo(() => getSafeLocalStorage(), [])
+  const syncChannel = useMemo(() => createDailySyncChannel(), [])
+
+  const clientRef = useRef<DailyClient | null>(null)
+  const identityRef = useRef<DailyIdentity | null>(null)
+  const sessionRef = useRef<DailySession | null>(null)
+  const pendingNextMediaRef = useRef<DailySafeMedia | null>(null)
+  const beginLockKeyRef = useRef<string | null>(null)
+  const beginGenerationRef = useRef(0)
+  const pendingSubmitActiveRef = useRef(false)
+  const submitLockRef = useRef(false)
+  const startLockRef = useRef(false)
+  const midnightReloadedDayRef = useRef<string | null>(null)
+  const phaseRef = useRef<Phase>('home')
+
+  const [session, setSession] = useState<DailySession | null>(null)
+  const [phase, setPhase] = useState<Phase>('home')
+  const [booting, setBooting] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [roundToken, setRoundToken] = useState(0)
+  const [activeMedia, setActiveMedia] = useState<DailySafeMedia | null>(null)
+  const [activeIndex, setActiveIndex] = useState(0)
+  const [activeDeadlineMs, setActiveDeadlineMs] = useState<number | null>(null)
+  const [mapReadyToken, setMapReadyToken] = useState<number | null>(null)
+  const [sceneReadyToken, setSceneReadyToken] = useState<number | null>(null)
+  const [guessPoint, setGuessPoint] = useState<Point | null>(null)
+  const [revealedResult, setRevealedResult] = useState<DailyRoundResult | null>(
+    null,
+  )
+  const [roundError, setRoundError] = useState<AppError | null>(null)
+  const [isSubmitting, setIsSubmitting] = useState(false)
 
   const [nowMs, setNowMs] = useState(() => Date.now())
   const [frozenRemainingSeconds, setFrozenRemainingSeconds] = useState<
@@ -70,71 +257,27 @@ export function App() {
   const [mapExpanded, setMapExpanded] = useState(false)
   const [revealCollapsedByUser, setRevealCollapsedByUser] = useState(false)
   const [resetSignal, setResetSignal] = useState(0)
-  const [sceneStatus, setSceneStatus] = useState<SceneStatus>(DEFAULT_SCENE_STATUS)
+  const [sceneStatus, setSceneStatus] = useState<SceneStatus>(
+    DEFAULT_SCENE_STATUS,
+  )
   const [pinFeedback, setPinFeedback] = useState<string | null>(null)
   const expandButtonRef = useRef<HTMLButtonElement | null>(null)
-  const startLockRef = useRef(false)
 
-  const currentRoundId = state.roundOrder[state.currentIndex] ?? null
-  const currentRound = currentRoundId ? (roundsById[currentRoundId] ?? null) : null
-  const currentResult =
-    state.phase === 'revealed'
-      ? (state.results.find((entry) => entry.roundId === currentRoundId) ?? null)
-      : null
-
-  // Release the double-click start guard once leaving home.
-  useEffect(() => {
-    if (state.phase !== 'home') {
-      startLockRef.current = false
-    }
-  }, [state.phase])
-
-  // Drive countdown ticks while a round deadline is active.
-  useEffect(() => {
-    if (state.deadlineMs === null) return
-
-    const tick = () => {
-      const now = Date.now()
-      setNowMs(now)
-      rawDispatch({ type: 'TICK', now })
-    }
-
-    tick()
-    const intervalId = window.setInterval(tick, 250)
-    return () => window.clearInterval(intervalId)
-  }, [state.deadlineMs, state.roundToken])
-
-  // Immediately enforce expiry when returning from a throttled/hidden tab.
-  useEffect(() => {
-    const handleVisibilityChange = () => {
-      const now = Date.now()
-      setNowMs(now)
-      rawDispatch({ type: 'VISIBILITY_CHANGE', now })
-    }
-    document.addEventListener('visibilitychange', handleVisibilityChange)
-    return () =>
-      document.removeEventListener('visibilitychange', handleVisibilityChange)
+  const setSessionSync = useCallback((next: DailySession | null) => {
+    sessionRef.current = next
+    setSession(next)
   }, [])
 
-  // Guard hanging initial loads with headroom above WalkViewer's own fallback timer.
+  const setPhaseSync = useCallback((next: Phase) => {
+    phaseRef.current = next
+    setPhase(next)
+  }, [])
+
   useEffect(() => {
-    if (state.phase !== 'loading') return
-    const activeToken = state.roundToken
-    const timeoutId = window.setTimeout(() => {
-      rawDispatch({
-        type: 'RESOURCE_ERROR',
-        roundToken: activeToken,
-        now: Date.now(),
-        error: {
-          code: 'timeout_load',
-          message:
-            'This round took too long to load. Check your connection and retry.',
-          retryable: true,
-        },
-      })
-    }, LOAD_TIMEOUT_MS + 4_000)
-    return () => window.clearTimeout(timeoutId)
-  }, [state.phase, state.roundToken])
+    return () => {
+      syncChannel.close()
+    }
+  }, [syncChannel])
 
   const resetRoundUiState = useCallback(() => {
     setMapHidden(false)
@@ -142,50 +285,747 @@ export function App() {
     setSceneStatus(DEFAULT_SCENE_STATUS)
     setFrozenRemainingSeconds(null)
     setRevealCollapsedByUser(false)
+    setRoundError(null)
   }, [])
+
+  const applyDailyResponse = useCallback(
+    (
+      client: DailyClient,
+      identity: DailyIdentity,
+      response: GetDailyResponse,
+      options?: { preserveStats?: boolean; statsStateOverride?: 'ready' | 'unavailable' },
+    ): DailySession => {
+      const localNow = Date.now()
+      const serverOffsetMs = response.serverTimeMs - localNow
+      const previous = sessionRef.current
+
+      let stats = response.stats
+      let statsUpdatedAtMs: number | null =
+        response.stats?.updatedAtMs ?? (response.status === 'completed' ? response.serverTimeMs : null)
+      let statsState: 'ready' | 'loading' | 'unavailable' =
+        response.stats !== null ? 'ready' : 'unavailable'
+
+      if (response.status === 'completed') {
+        if (response.stats !== null) {
+          cacheStatsIfPresent(storage, {
+            projectId: client.projectId,
+            day: response.day,
+            revision: response.revision,
+            stats: response.stats,
+            fetchedAtMs: response.serverTimeMs,
+            resetAtMs: response.resetAtMs,
+          })
+          statsState = options?.statsStateOverride ?? 'ready'
+        } else if (options?.preserveStats) {
+          const cached = loadStatsSnapshot(storage, {
+            projectId: client.projectId,
+            day: response.day,
+            revision: response.revision,
+            nowMs: response.serverTimeMs,
+          })
+          if (cached?.snapshot.stats) {
+            stats = cached.snapshot.stats
+            statsUpdatedAtMs = cached.snapshot.fetchedAtMs
+            statsState = cached.stale ? 'unavailable' : 'ready'
+          } else if (previous?.stats && previous.day === response.day) {
+            stats = previous.stats
+            statsUpdatedAtMs = previous.statsUpdatedAtMs
+            statsState = 'unavailable'
+          }
+        }
+        savePersonalResults(storage, {
+          projectId: client.projectId,
+          uid: identity.uid,
+          day: response.day,
+          revision: response.revision,
+          status: response.status,
+          totalRounds: response.totalRounds,
+          results: response.results,
+          totalScore: response.totalScore,
+          resetAtMs: response.resetAtMs,
+          cachedAtMs: response.serverTimeMs,
+        })
+      }
+
+      const nextSession: DailySession = {
+        projectId: client.projectId,
+        uid: identity.uid,
+        day: response.day,
+        revision: response.revision,
+        resetAtMs: response.resetAtMs,
+        serverOffsetMs,
+        bounds: response.bounds,
+        totalRounds: response.totalRounds,
+        status: response.status,
+        currentIndex: response.currentIndex,
+        currentDeadlineMs: response.currentDeadlineMs,
+        currentMedia: response.currentMedia,
+        results: response.results,
+        totalScore: response.totalScore,
+        stats,
+        statsState,
+        statsUpdatedAtMs,
+      }
+      setSessionSync(nextSession)
+      return nextSession
+    },
+    [setSessionSync, storage],
+  )
+
+  const submitRoundWithPersistence = useCallback(
+    async (
+      targetSession: DailySession,
+      index: number,
+      pin: DailyPoint | null,
+      existingOp?: PendingOperation | null,
+    ) => {
+      const client = clientRef.current
+      if (!client || submitLockRef.current) return
+      submitLockRef.current = true
+      setIsSubmitting(true)
+      setRoundError(null)
+
+      const opScope = {
+        projectId: targetSession.projectId,
+        uid: targetSession.uid,
+        day: targetSession.day,
+        revision: targetSession.revision,
+        index,
+      }
+
+      const persisted: PendingOperation =
+        existingOp ??
+        loadPendingOperation(storage, opScope) ?? {
+          ...opScope,
+          operationId: createOperationId('sub'),
+          pin,
+          createdAtMs: Date.now() + targetSession.serverOffsetMs,
+          attempts: 0,
+        }
+
+      // Persist operation ID and payload BEFORE calling the backend.
+      savePendingOperation(storage, persisted)
+
+      try {
+        const response = await retryWithBackoff(
+          (attempt) => {
+            savePendingOperation(storage, { ...persisted, attempts: attempt })
+            return client.submitRound({
+              day: persisted.day,
+              revision: persisted.revision,
+              index: persisted.index,
+              operationId: persisted.operationId,
+              pin: persisted.pin,
+            })
+          },
+          { maxAttempts: 4, baseDelayMs: 350, maxDelayMs: 4_000 },
+        )
+
+        // Server receipt confirmed — clear pending op & pin.
+        clearPendingOperation(storage, opScope)
+        clearPendingPin(storage, opScope)
+
+        const serverOffsetMs = response.serverTimeMs - Date.now()
+        const isCompleted = response.status === 'completed'
+        const statsUpdatedAtMs = response.stats
+          ? response.serverTimeMs
+          : targetSession.statsUpdatedAtMs
+
+        if (isCompleted) {
+          cacheStatsIfPresent(storage, {
+            projectId: targetSession.projectId,
+            day: response.day,
+            revision: response.revision,
+            stats: response.stats,
+            fetchedAtMs: response.serverTimeMs,
+            resetAtMs: response.resetAtMs,
+          })
+          savePersonalResults(storage, {
+            projectId: targetSession.projectId,
+            uid: targetSession.uid,
+            day: response.day,
+            revision: response.revision,
+            status: response.status,
+            totalRounds: targetSession.totalRounds,
+            results: response.results,
+            totalScore: response.totalScore,
+            resetAtMs: response.resetAtMs,
+            cachedAtMs: response.serverTimeMs,
+          })
+        }
+
+        pendingNextMediaRef.current = response.nextMedia
+        const updatedSession: DailySession = {
+          ...targetSession,
+          serverOffsetMs,
+          resetAtMs: response.resetAtMs,
+          status: response.status,
+          currentIndex: response.nextIndex,
+          currentDeadlineMs: null,
+          currentMedia: response.nextMedia,
+          results: response.results,
+          totalScore: response.totalScore,
+          stats: response.stats ?? (isCompleted ? null : targetSession.stats),
+          statsState: response.stats
+            ? 'ready'
+            : isCompleted
+              ? 'unavailable'
+              : targetSession.statsState,
+          statsUpdatedAtMs,
+        }
+        setSessionSync(updatedSession)
+        setActiveDeadlineMs(null)
+        setGuessPoint(persisted.pin)
+        beginLockKeyRef.current = null
+
+        const acceptedResult =
+          response.result ?? response.results[response.results.length - 1] ?? null
+        if (acceptedResult) {
+          setRevealedResult(acceptedResult)
+          setPhaseSync('revealed')
+        } else if (isCompleted) {
+          setPhaseSync('recap')
+        } else {
+          setPhaseSync('home')
+        }
+
+        syncChannel.publish({
+          type: isCompleted ? 'attempt_completed' : 'round_submitted',
+          projectId: targetSession.projectId,
+          uid: targetSession.uid,
+          day: response.day,
+          revision: response.revision,
+          status: response.status,
+        })
+      } catch (error) {
+        if (isReconcileError(error)) {
+          clearPendingOperation(storage, opScope)
+          clearPendingPin(storage, opScope)
+          try {
+            const fresh = await client.getDaily({ forceRefresh: true })
+            const identity = identityRef.current ?? (await client.getIdentity())
+            const reconciled = applyDailyResponse(client, identity, fresh)
+            setActiveDeadlineMs(null)
+            if (reconciled.status === 'completed') {
+              setPhaseSync('recap')
+            } else {
+              setPhaseSync('home')
+              setLoadError(
+                errorMessageOf(
+                  error,
+                  'Your daily session updated. Please continue from here.',
+                ),
+              )
+            }
+          } catch (reconcileError) {
+            setRoundError({
+              code: 'asset_load',
+              message: errorMessageOf(
+                reconcileError,
+                'Connection interrupted while syncing your round. Retry to continue.',
+              ),
+              retryable: true,
+            })
+          }
+        } else {
+          // Keep current media & pin visible during transient failure!
+          setRoundError({
+            code: 'asset_load',
+            message: errorMessageOf(
+              error,
+              'Could not submit your guess yet. Your pin is saved — retry when connected.',
+            ),
+            retryable: true,
+          })
+        }
+      } finally {
+        pendingSubmitActiveRef.current = false
+        submitLockRef.current = false
+        setIsSubmitting(false)
+      }
+    },
+    [applyDailyResponse, setPhaseSync, setSessionSync, storage, syncChannel],
+  )
+
+  const enterRound = useCallback(
+    (targetSession: DailySession) => {
+      if (!targetSession.currentMedia) {
+        setPhaseSync('home')
+        setLoadError('Today’s round media is unavailable. Please retry.')
+        return
+      }
+      const nextIndex = targetSession.currentIndex
+      const scope = {
+        projectId: targetSession.projectId,
+        uid: targetSession.uid,
+        day: targetSession.day,
+        revision: targetSession.revision,
+        index: nextIndex,
+      }
+      const restoredPin = loadPendingPin(storage, scope)
+      const pendingOp = loadPendingOperation(storage, scope)
+
+      // Set before state updates so beginRound effect never races a pendingOp retry.
+      pendingSubmitActiveRef.current = Boolean(pendingOp)
+
+      setActiveIndex(nextIndex)
+      setActiveMedia(targetSession.currentMedia)
+      setActiveDeadlineMs(targetSession.currentDeadlineMs)
+      setGuessPoint(pendingOp ? pendingOp.pin : (restoredPin?.pin ?? null))
+      setRevealedResult(null)
+      setMapReadyToken(null)
+      setSceneReadyToken(null)
+      setMapExpanded(false)
+      resetRoundUiState()
+      beginLockKeyRef.current = null
+      setRoundToken((token) => token + 1)
+      setPhaseSync('loading')
+
+      if (pendingOp) {
+        void submitRoundWithPersistence(
+          targetSession,
+          nextIndex,
+          pendingOp.pin,
+          pendingOp,
+        )
+      }
+    },
+    [resetRoundUiState, setPhaseSync, storage, submitRoundWithPersistence],
+  )
+
+  const loadDailyState = useCallback(
+    async (options?: {
+      bypassStatsCache?: boolean
+      forceRefresh?: boolean
+      keepCurrentPhase?: boolean
+      initialBoot?: boolean
+    }) => {
+      if (!options?.initialBoot) {
+        setLoadError(null)
+        if (!options?.keepCurrentPhase) {
+          setBooting(true)
+        }
+      }
+      try {
+        let client = clientRef.current
+        if (!client) {
+          client = await loadDailyClient(catalog, {
+            distanceMeters: leafletDistanceMeters,
+          })
+          clientRef.current = client
+        }
+        const identity = identityRef.current ?? (await client.getIdentity())
+        identityRef.current = identity
+
+        const response = await retryWithBackoff(
+          () =>
+            client.getDaily({
+              bypassStatsCache: options?.bypassStatsCache,
+              forceRefresh: options?.forceRefresh,
+            }),
+          { maxAttempts: 2, baseDelayMs: 300, maxDelayMs: 1_500 },
+        )
+        const previousSession = sessionRef.current
+        const nextSession = applyDailyResponse(client, identity, response, {
+          preserveStats: true,
+        })
+
+        // Reset active round UI if cross-tab sync or Pacific midnight invalidated it.
+        if (shouldResetActiveRoundOnSync(previousSession, nextSession)) {
+          const dayChanged =
+            previousSession !== null && previousSession.day !== nextSession.day
+          pendingNextMediaRef.current = null
+          pendingSubmitActiveRef.current = false
+          beginLockKeyRef.current = null
+          setActiveIndex(nextSession.currentIndex)
+          setActiveMedia(null)
+          setActiveDeadlineMs(null)
+          setGuessPoint(null)
+          setRevealedResult(null)
+          setMapReadyToken(null)
+          setSceneReadyToken(null)
+          setMapExpanded(false)
+          resetRoundUiState()
+
+          if (nextSession.status === 'completed' && !dayChanged) {
+            setPhaseSync('recap')
+          } else {
+            setPhaseSync('home')
+          }
+          return
+        }
+
+        // If a refresh happened while there's a pending submission, resume straight into retrying it.
+        const pendingOp =
+          nextSession.status === 'in_progress'
+            ? loadPendingOperation(storage, {
+                projectId: nextSession.projectId,
+                uid: nextSession.uid,
+                day: nextSession.day,
+                revision: nextSession.revision,
+                index: nextSession.currentIndex,
+              })
+            : null
+
+        if (pendingOp && !options?.keepCurrentPhase) {
+          enterRound(nextSession)
+        } else if (nextSession.status === 'completed' && options?.keepCurrentPhase) {
+          setPhaseSync('recap')
+        }
+      } catch (error) {
+        const message = errorMessageOf(
+          error,
+          'Unable to load today’s daily challenge. Please retry.',
+        )
+        if (sessionRef.current?.status === 'completed') {
+          setSessionSync({
+            ...sessionRef.current,
+            statsState: 'unavailable',
+          })
+        } else {
+          setLoadError(message)
+        }
+      } finally {
+        setBooting(false)
+        startLockRef.current = false
+      }
+    },
+    [
+      applyDailyResponse,
+      catalog,
+      enterRound,
+      resetRoundUiState,
+      setPhaseSync,
+      setSessionSync,
+      storage,
+    ],
+  )
+
+  // Initial load on mount.
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      void loadDailyState({ initialBoot: true })
+    }, 0)
+    return () => window.clearTimeout(timer)
+  }, [loadDailyState])
+
+  // Start server timer (beginRound) strictly after both scene and map report ready.
+  useEffect(() => {
+    if (!session) return
+    const client = clientRef.current
+    if (!client) return
+
+    const lockKey = `${session.day}:${session.revision}:${activeIndex}:${roundToken}`
+    if (
+      !canStartBeginRound({
+        phase,
+        roundToken,
+        mapReadyToken,
+        sceneReadyToken,
+        lockKey,
+        activeLockKey: beginLockKeyRef.current,
+        submitInFlight: submitLockRef.current,
+        pendingSubmitActive: pendingSubmitActiveRef.current,
+      })
+    ) {
+      return
+    }
+
+    beginLockKeyRef.current = lockKey
+    beginGenerationRef.current += 1
+    const generation = beginGenerationRef.current
+
+    let cancelled = false
+    const startTimer = async () => {
+      try {
+        const response = await retryWithBackoff(
+          () =>
+            client.beginRound({
+              day: session.day,
+              revision: session.revision,
+              index: activeIndex,
+            }),
+          { maxAttempts: 3, baseDelayMs: 300, maxDelayMs: 2_000 },
+        )
+        if (cancelled || generation !== beginGenerationRef.current) return
+
+        const serverOffsetMs = response.serverTimeMs - Date.now()
+        const updatedSession: DailySession = {
+          ...session,
+          serverOffsetMs,
+          resetAtMs: response.resetAtMs,
+          status: response.status,
+          currentIndex: response.index,
+          currentDeadlineMs: response.deadlineMs,
+          currentMedia: response.media ?? session.currentMedia,
+          results: response.results,
+          totalScore: response.totalScore,
+          stats: response.stats ?? session.stats,
+          statsState: response.stats ? 'ready' : session.statsState,
+        }
+        setSessionSync(updatedSession)
+
+        if (response.status === 'completed') {
+          setPhaseSync('recap')
+          return
+        }
+        if (response.status === 'expired') {
+          setPhaseSync('home')
+          return
+        }
+
+        setActiveDeadlineMs(response.deadlineMs)
+        setNowMs(Date.now())
+        setRoundError(null)
+        setPhaseSync('guessing')
+      } catch (error) {
+        if (cancelled || generation !== beginGenerationRef.current) return
+        beginLockKeyRef.current = null
+        if (isReconcileError(error)) {
+          void loadDailyState({ forceRefresh: true })
+          return
+        }
+        setPhaseSync('error')
+        setRoundError({
+          code: 'timeout_load',
+          message: errorMessageOf(
+            error,
+            'Could not start the round timer. Check your connection and retry.',
+          ),
+          retryable: true,
+        })
+      }
+    }
+
+    void startTimer()
+    return () => {
+      cancelled = true
+      if (beginLockKeyRef.current === lockKey && phaseRef.current === 'loading') {
+        beginLockKeyRef.current = null
+      }
+    }
+  }, [
+    activeIndex,
+    loadDailyState,
+    mapReadyToken,
+    phase,
+    roundToken,
+    sceneReadyToken,
+    session,
+    setPhaseSync,
+    setSessionSync,
+  ])
+
+  // Drive countdown ticks while a round deadline is active.
+  useEffect(() => {
+    if (phase !== 'guessing' || activeDeadlineMs === null || !session) return
+
+    const tick = () => {
+      const localNow = Date.now()
+      setNowMs(localNow)
+      const serverNow = localNow + session.serverOffsetMs
+      if (serverNow >= activeDeadlineMs && !submitLockRef.current) {
+        setFrozenRemainingSeconds(0)
+        void submitRoundWithPersistence(session, activeIndex, guessPoint)
+      }
+    }
+
+    tick()
+    const intervalId = window.setInterval(tick, 250)
+    return () => window.clearInterval(intervalId)
+  }, [
+    activeDeadlineMs,
+    activeIndex,
+    guessPoint,
+    phase,
+    session,
+    submitRoundWithPersistence,
+  ])
+
+  // Reconcile immediately at Pacific midnight cutoff.
+  useEffect(() => {
+    if (!session) return
+    const delayMs =
+      session.resetAtMs - (Date.now() + session.serverOffsetMs) + 250
+    if (delayMs > MAX_TIMEOUT_MS) return
+    if (delayMs <= 0) {
+      if (midnightReloadedDayRef.current !== session.day) {
+        midnightReloadedDayRef.current = session.day
+        void loadDailyState({ bypassStatsCache: true, forceRefresh: true })
+      }
+      return
+    }
+    const timer = window.setTimeout(() => {
+      midnightReloadedDayRef.current = session.day
+      void loadDailyState({ bypassStatsCache: true, forceRefresh: true })
+    }, delayMs)
+    return () => window.clearTimeout(timer)
+  }, [loadDailyState, session])
+
+  // Immediately enforce expiry / reconcile when returning to tab or coming back online.
+  useEffect(() => {
+    const handleVisibilityOrFocus = () => {
+      if (document.visibilityState === 'hidden') return
+      const localNow = Date.now()
+      setNowMs(localNow)
+      const current = sessionRef.current
+      if (!current) return
+      const serverNow = localNow + current.serverOffsetMs
+      if (serverNow >= current.resetAtMs) {
+        void loadDailyState({ bypassStatsCache: true, forceRefresh: true })
+        return
+      }
+      if (
+        phase === 'guessing' &&
+        activeDeadlineMs !== null &&
+        serverNow >= activeDeadlineMs &&
+        !submitLockRef.current
+      ) {
+        setFrozenRemainingSeconds(0)
+        void submitRoundWithPersistence(current, activeIndex, guessPoint)
+      }
+    }
+
+    const handleOnline = () => {
+      const current = sessionRef.current
+      if (!current) {
+        void loadDailyState({ forceRefresh: true })
+        return
+      }
+      const pendingOp = loadPendingOperation(storage, {
+        projectId: current.projectId,
+        uid: current.uid,
+        day: current.day,
+        revision: current.revision,
+        index: activeIndex,
+      })
+      if (pendingOp && phase !== 'recap') {
+        void submitRoundWithPersistence(
+          current,
+          activeIndex,
+          pendingOp.pin,
+          pendingOp,
+        )
+      } else if (loadError || phase === 'error') {
+        void loadDailyState({ forceRefresh: true })
+      }
+    }
+
+    document.addEventListener('visibilitychange', handleVisibilityOrFocus)
+    window.addEventListener('focus', handleVisibilityOrFocus)
+    window.addEventListener('online', handleOnline)
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityOrFocus)
+      window.removeEventListener('focus', handleVisibilityOrFocus)
+      window.removeEventListener('online', handleOnline)
+    }
+  }, [
+    activeDeadlineMs,
+    activeIndex,
+    guessPoint,
+    loadDailyState,
+    loadError,
+    phase,
+    storage,
+    submitRoundWithPersistence,
+  ])
+
+  // Cross-tab completion and submission synchronization.
+  useEffect(() => {
+    return syncChannel.subscribe((message) => {
+      const current = sessionRef.current
+      if (!current) return
+      if (
+        message.projectId !== current.projectId ||
+        message.uid !== current.uid ||
+        message.day !== current.day
+      ) {
+        return
+      }
+      if (
+        message.type === 'attempt_completed' ||
+        message.type === 'round_submitted'
+      ) {
+        void loadDailyState({
+          forceRefresh: true,
+          bypassStatsCache: message.type === 'attempt_completed',
+          keepCurrentPhase: message.type === 'attempt_completed',
+        })
+      }
+    })
+  }, [loadDailyState, syncChannel])
+
+  // Guard hanging initial loads with headroom above WalkViewer's own fallback timer.
+  useEffect(() => {
+    if (phase !== 'loading') return
+    const activeToken = roundToken
+    const timeoutId = window.setTimeout(() => {
+      setPhase((prev) => {
+        if (prev === 'loading') {
+          phaseRef.current = 'error'
+          return 'error'
+        }
+        return prev
+      })
+      setRoundError({
+        code: 'timeout_load',
+        message:
+          'This round took too long to load. Check your connection and retry.',
+        retryable: true,
+      })
+      void activeToken
+    }, LOAD_TIMEOUT_MS + 4_000)
+    return () => window.clearTimeout(timeoutId)
+  }, [phase, roundToken])
 
   const handleStart = useCallback(() => {
-    if (!catalog || startLockRef.current) return
+    if (!session || startLockRef.current || booting) return
+    if (session.status === 'completed') {
+      setPhaseSync('recap')
+      return
+    }
+    if (session.status === 'expired') {
+      if (session.results.length > 0) setPhaseSync('recap')
+      return
+    }
     startLockRef.current = true
-    const order = drawRoundOrder(catalog.rounds, catalog.profile)
-    const now = Date.now()
-    setNowMs(now)
-    setMapExpanded(false)
-    resetRoundUiState()
-    rawDispatch({ type: 'START_GAME', roundOrder: order, now })
-  }, [catalog, resetRoundUiState])
+    enterRound(session)
+  }, [booting, enterRound, session, setPhaseSync])
 
-  const handleMapReady = useCallback((roundToken: number) => {
-    const now = Date.now()
-    setNowMs(now)
-    rawDispatch({ type: 'MAP_READY', roundToken, now })
+  const handleMapReady = useCallback((token: number) => {
+    setMapReadyToken((prev) => (prev === token ? prev : token))
   }, [])
 
-  const handleSceneReady = useCallback((roundToken: number) => {
-    const now = Date.now()
-    setNowMs(now)
-    rawDispatch({ type: 'SCENE_READY', roundToken, now })
+  const handleSceneReady = useCallback((token: number) => {
+    setSceneReadyToken((prev) => (prev === token ? prev : token))
   }, [])
 
-  const handleResourceError = useCallback((roundToken: number, error: AppError) => {
-    const now = Date.now()
-    setNowMs(now)
-    rawDispatch({ type: 'RESOURCE_ERROR', roundToken, error, now })
-  }, [])
+  const handleResourceError = useCallback(
+    (_token: number, error: AppError) => {
+      setRoundError(error)
+      if (phase === 'loading') {
+        setPhaseSync('error')
+      }
+    },
+    [phase, setPhaseSync],
+  )
 
   const handlePinChange = useCallback(
     (point: Point) => {
+      if (phase !== 'guessing' || !session || isSubmitting) return
       setPinFeedback(null)
-      const now = Date.now()
-      setNowMs(now)
-      rawDispatch({
-        type: 'PLACE_PIN',
-        roundToken: state.roundToken,
-        point,
-        now,
+      setGuessPoint(point)
+      savePendingPin(storage, {
+        projectId: session.projectId,
+        uid: session.uid,
+        day: session.day,
+        revision: session.revision,
+        index: activeIndex,
+        pin: point,
+        updatedAtMs: Date.now() + session.serverOffsetMs,
       })
     },
-    [state.roundToken],
+    [activeIndex, isSubmitting, phase, session, storage],
   )
 
   const handlePinRejected = useCallback((message: string) => {
@@ -193,47 +1033,119 @@ export function App() {
   }, [])
 
   const handleSubmit = useCallback(() => {
-    const now = Date.now()
-    setNowMs(now)
-    setFrozenRemainingSeconds(computeRemainingSeconds(state.deadlineMs, now))
-    rawDispatch({ type: 'SUBMIT_GUESS', roundToken: state.roundToken, now })
-  }, [state.deadlineMs, state.roundToken])
+    if (phase !== 'guessing' || !session || guessPoint === null) return
+    const localNow = Date.now()
+    setNowMs(localNow)
+    setFrozenRemainingSeconds(
+      computeRemainingSeconds(
+        activeDeadlineMs,
+        localNow + session.serverOffsetMs,
+      ),
+    )
+    void submitRoundWithPersistence(session, activeIndex, guessPoint)
+  }, [
+    activeDeadlineMs,
+    activeIndex,
+    guessPoint,
+    phase,
+    session,
+    submitRoundWithPersistence,
+  ])
 
   const handleRetry = useCallback(() => {
-    const now = Date.now()
-    setNowMs(now)
-    if (state.deadlineMs === null) {
-      resetRoundUiState()
+    if (!session) {
+      void loadDailyState({ forceRefresh: true })
+      return
     }
-    rawDispatch({ type: 'RETRY_ROUND', roundToken: state.roundToken, now })
-  }, [resetRoundUiState, state.deadlineMs, state.roundToken])
+    const pendingOp = loadPendingOperation(storage, {
+      projectId: session.projectId,
+      uid: session.uid,
+      day: session.day,
+      revision: session.revision,
+      index: activeIndex,
+    })
+    if (pendingOp) {
+      void submitRoundWithPersistence(
+        session,
+        activeIndex,
+        pendingOp.pin,
+        pendingOp,
+      )
+      return
+    }
+    if (activeDeadlineMs === null) {
+      beginLockKeyRef.current = null
+      resetRoundUiState()
+      setMapReadyToken(null)
+      setSceneReadyToken(null)
+      setRoundToken((t) => t + 1)
+      setPhaseSync('loading')
+      return
+    }
+    setRoundError(null)
+  }, [
+    activeDeadlineMs,
+    activeIndex,
+    loadDailyState,
+    resetRoundUiState,
+    session,
+    setPhaseSync,
+    storage,
+    submitRoundWithPersistence,
+  ])
 
   const handleAdvance = useCallback(() => {
-    const now = Date.now()
-    setNowMs(now)
-    const isLastRound = state.currentIndex + 1 >= state.roundOrder.length
-    if (isLastRound) {
-      rawDispatch({ type: 'SEE_RESULTS', now })
-    } else {
-      setMapExpanded(false)
-      resetRoundUiState()
-      rawDispatch({ type: 'NEXT_ROUND', now })
+    if (!session) return
+    const isLast =
+      session.status === 'completed' ||
+      session.results.length >= session.totalRounds
+    if (isLast) {
+      setPhaseSync('recap')
+      return
     }
-  }, [resetRoundUiState, state.currentIndex, state.roundOrder.length])
+    const nextMedia = pendingNextMediaRef.current ?? session.currentMedia
+    if (!nextMedia) {
+      void loadDailyState({ forceRefresh: true })
+      return
+    }
+    enterRound({
+      ...session,
+      currentMedia: nextMedia,
+    })
+  }, [enterRound, loadDailyState, session, setPhaseSync])
+
+  const handleRetryStats = useCallback(async () => {
+    const current = sessionRef.current
+    const client = clientRef.current
+    if (!current || !client) return
+    setSessionSync({ ...current, statsState: 'loading' })
+    try {
+      const response = await client.getDaily({ bypassStatsCache: true })
+      const identity = identityRef.current ?? (await client.getIdentity())
+      applyDailyResponse(client, identity, response, {
+        preserveStats: true,
+        statsStateOverride: response.stats ? 'ready' : 'unavailable',
+      })
+    } catch {
+      const latest = sessionRef.current
+      if (latest) {
+        setSessionSync({ ...latest, statsState: 'unavailable' })
+      }
+    }
+  }, [applyDailyResponse, setSessionSync])
 
   const handleResetView = useCallback(() => {
     setResetSignal((count) => count + 1)
   }, [])
 
   const effectiveMapExpanded =
-    state.phase === 'revealed' ? !revealCollapsedByUser : mapExpanded
-
-  const mapVisible = state.phase === 'revealed' ? effectiveMapExpanded : !mapHidden
-  const splitView = state.phase !== 'revealed' && mapVisible && !effectiveMapExpanded
+    phase === 'revealed' ? !revealCollapsedByUser : mapExpanded
+  const mapVisible = phase === 'revealed' ? effectiveMapExpanded : !mapHidden
+  const splitView = phase !== 'revealed' && mapVisible && !effectiveMapExpanded
 
   const handleToggleMapExpanded = useCallback(
     (expanded?: boolean) => {
-      if (state.phase === 'revealed') {
+      if (phase === 'revealed') {
         setRevealCollapsedByUser((prev) =>
           typeof expanded === 'boolean' ? !expanded : !prev,
         )
@@ -241,44 +1153,55 @@ export function App() {
       }
       setMapExpanded((prev) => (typeof expanded === 'boolean' ? expanded : !prev))
     },
-    [state.phase],
+    [phase],
   )
 
-  const credits: CreditEntry[] = useMemo(() => {
-    if (!catalog) return []
-    const entries: CreditEntry[] = []
-    for (const result of state.results) {
-      const round = roundsById[result.roundId]
-      if (!round) continue
-      const assetIds =
-        round.kind === 'photo'
-          ? [round.assetId]
-          : [round.fallbackAssetId, ...round.nodes.map((n) => n.sphereAssetId)]
-      for (const assetId of new Set(assetIds)) {
-        const asset = catalog.assets[assetId]
-        if (asset) {
-          entries.push({
-            id: asset.id,
-            roundId: result.roundId,
-            label: `${round.label} (Round ${result.roundNumber})`,
-            credit: asset.credit,
-          })
-        }
-      }
-    }
-    return entries
-  }, [catalog, roundsById, state.results])
+  const coverImageUrl =
+    __BUILD_PROFILE__ === 'fixture'
+      ? (catalog?.assets[catalog.homepageCoverAssetId]?.url ?? '')
+      : (__RELEASE_COVER__?.url ?? '')
+  const coverImageAlt =
+    __BUILD_PROFILE__ === 'fixture'
+      ? (catalog?.assets[catalog.homepageCoverAssetId]?.alt ?? 'UC Davis campus')
+      : (__RELEASE_COVER__?.alt ?? 'UC Davis campus')
+  const coverCredit =
+    __BUILD_PROFILE__ === 'fixture'
+      ? catalog?.assets[catalog.homepageCoverAssetId]?.credit
+      : (__RELEASE_COVER__?.credit as unknown as Credit | undefined)
+  const totalRounds = session?.totalRounds ?? DAILY_ROUND_COUNT
+  const maxScore = totalRounds * MAX_ROUND_POINTS
+  const bounds = session?.bounds ?? catalog?.bounds ?? DEFAULT_DAILY_BOUNDS
 
-  if (!catalogResult.ok || !catalog) {
-    const firstIssue = !catalogResult.ok
-      ? `${catalogResult.issues[0]?.message ?? 'Catalog validation failed.'}`
-      : 'Unable to load the campus catalog.'
+  const viewerRound = useMemo(
+    () => (activeMedia ? toSafeViewerRound(activeMedia) : null),
+    [activeMedia],
+  )
+  const viewerAssets = useMemo(
+    () => (activeMedia ? toViewerAssets(activeMedia) : {}),
+    [activeMedia],
+  )
+
+  const photosByRound = useMemo(
+    () =>
+      session
+        ? buildPhotosByRound(session.results, catalog?.assets)
+        : {},
+    [catalog?.assets, session],
+  )
+  const credits = useMemo(
+    () => (session ? buildCredits(session.results) : []),
+    [session],
+  )
+
+  if (catalogResult !== null && !catalogResult.ok && !session) {
+    const firstIssue =
+      catalogResult.issues[0]?.message ?? 'Catalog validation failed.'
     return (
       <Home
         coverImageUrl=""
         coverImageAlt=""
-        roundCount={5}
-        roundDurationSeconds={ROUND_DURATION_SECONDS}
+        roundCount={DAILY_ROUND_COUNT}
+        roundDurationSeconds={DAILY_ROUND_DURATION_SECONDS}
         onStart={() => {}}
         loadError={firstIssue}
         onRetry={() => window.location.reload()}
@@ -286,89 +1209,99 @@ export function App() {
     )
   }
 
-  const coverAsset = catalog.assets[catalog.homepageCoverAssetId]
-  const expectedRoundCount =
-    catalog.profile === 'release' ? 5 : Math.min(5, catalog.rounds.length)
-
-  if (state.phase === 'home') {
+  if (phase === 'home') {
+    const serverTimeMs = session
+      ? nowMs + session.serverOffsetMs
+      : null
     return (
       <Home
-        coverCredit={coverAsset?.credit}
-        coverImageUrl={coverAsset?.url ?? ''}
-        coverImageAlt={coverAsset?.alt ?? 'UC Davis campus'}
-        roundCount={expectedRoundCount}
-        roundDurationSeconds={ROUND_DURATION_SECONDS}
+        coverCredit={coverCredit}
+        coverImageUrl={coverImageUrl}
+        coverImageAlt={coverImageAlt}
+        roundCount={totalRounds}
+        roundDurationSeconds={DAILY_ROUND_DURATION_SECONDS}
         onStart={handleStart}
+        loadError={loadError}
+        onRetry={() => void loadDailyState({ forceRefresh: true })}
+        dailyStatus={session?.status}
+        dailyDay={session?.day ?? null}
+        resetAtMs={session?.resetAtMs ?? null}
+        serverTimeMs={serverTimeMs}
+        isBusy={booting}
+        completedRounds={session?.results.length ?? 0}
+        totalScore={session?.totalScore ?? null}
+        maxScore={maxScore}
       />
     )
   }
 
-  if (state.phase === 'recap') {
-    const totalScore = computeTotalScore(state.results)
-    const maxScore = state.roundOrder.length * 1000
+  if (phase === 'recap' && session) {
     return (
       <Recap
-        bounds={catalog.bounds}
-        photosByRound={Object.fromEntries(state.results.map(({ roundId }) => {
-          const round = roundsById[roundId]
-          const photoId = round.kind === 'photo' ? round.assetId : round.fallbackAssetId
-          return [roundId, catalog.assets[photoId]]
-        }))}
-        results={state.results}
-        totalScore={totalScore}
+        bounds={bounds}
+        photosByRound={photosByRound}
+        results={session.results.map(toRoundResult)}
+        totalScore={session.totalScore}
         maxScore={maxScore}
         credits={credits}
+        stats={session.stats}
+        statsState={session.statsState}
+        statsUpdatedAtMs={session.statsUpdatedAtMs}
+        resetAtMs={session.resetAtMs}
+        day={session.day}
+        onRetryStats={() => void handleRetryStats()}
       />
     )
   }
 
+  const serverNowMs = session ? nowMs + session.serverOffsetMs : nowMs
   const liveRemainingSeconds =
-    state.phase === 'guessing'
-      ? computeRemainingSeconds(state.deadlineMs, nowMs)
+    phase === 'guessing'
+      ? computeRemainingSeconds(activeDeadlineMs, serverNowMs)
       : null
 
+  const currentResult =
+    phase === 'revealed' && revealedResult ? toRoundResult(revealedResult) : null
+
   const remainingSeconds =
-    state.phase === 'guessing'
+    phase === 'guessing'
       ? liveRemainingSeconds
-      : state.phase === 'revealed'
+      : phase === 'revealed'
         ? currentResult && currentResult.reason !== 'manual'
           ? 0
           : frozenRemainingSeconds
         : null
 
   const revealPhoto =
-    currentRound && state.phase === 'revealed'
-      ? catalog.assets[
-          currentRound.kind === 'photo'
-            ? currentRound.assetId
-            : currentRound.fallbackAssetId
-        ]
+    revealedResult && phase === 'revealed'
+      ? photosByRound[revealedResult.roundId]
       : undefined
 
   const canSubmit =
-    state.phase === 'guessing' &&
-    state.guessPoint !== null &&
-    state.error === null
+    phase === 'guessing' &&
+    guessPoint !== null &&
+    !isSubmitting &&
+    roundError === null
 
-  const isLastRound = state.currentIndex + 1 >= state.roundOrder.length
+  const isLastRound =
+    session !== null &&
+    (session.status === 'completed' ||
+      session.results.length >= session.totalRounds)
 
-  const revealResult =
-    state.phase === 'revealed' && currentResult ? currentResult : null
-
-  const revealLiveAnnouncement = revealResult
-    ? revealResult.reason === 'timeout_no_pin' ||
-      revealResult.distanceMeters === null
-      ? `Round ${revealResult.roundNumber} complete. Time is up. No guess submitted. 0 of 1,000 points. Started at ${revealResult.label}.`
-      : revealResult.reason === 'timeout_with_pin'
-        ? `Round ${revealResult.roundNumber} complete. Time is up. Submitted last pin. ${revealResult.distanceMeters.toLocaleString('en-US')} meters away. ${revealResult.points.toLocaleString('en-US')} of 1,000 points. Started at ${revealResult.label}.`
-        : `Round ${revealResult.roundNumber} complete. ${revealResult.distanceMeters.toLocaleString('en-US')} meters away. ${revealResult.points.toLocaleString('en-US')} of 1,000 points. Started at ${revealResult.label}.`
+  const revealLiveAnnouncement = currentResult
+    ? currentResult.reason === 'timeout_no_pin' ||
+      currentResult.distanceMeters === null
+      ? `Round ${currentResult.roundNumber} complete. Time is up. No guess submitted. 0 of 1,000 points. Started at ${currentResult.label}.`
+      : currentResult.reason === 'timeout_with_pin'
+        ? `Round ${currentResult.roundNumber} complete. Time is up. Submitted last pin. ${currentResult.distanceMeters.toLocaleString('en-US')} meters away. ${currentResult.points.toLocaleString('en-US')} of 1,000 points. Started at ${currentResult.label}.`
+        : `Round ${currentResult.roundNumber} complete. ${currentResult.distanceMeters.toLocaleString('en-US')} meters away. ${currentResult.points.toLocaleString('en-US')} of 1,000 points. Started at ${currentResult.label}.`
     : ''
 
   return (
     <main className="app-shell" aria-label="AggieGuessr round">
       <div
         className="game-stage"
-        data-phase={state.phase}
+        data-phase={phase}
         data-split={splitView}
         data-expanded={effectiveMapExpanded ? 'true' : 'false'}
       >
@@ -376,12 +1309,12 @@ export function App() {
           {revealLiveAnnouncement}
         </div>
         <div className="scene-layer" inert={effectiveMapExpanded}>
-          {currentRound && (
+          {viewerRound && (
             <SceneViewer
-              round={currentRound}
-              assets={catalog.assets}
-              roundToken={state.roundToken}
-              phase={state.phase}
+              round={viewerRound}
+              assets={viewerAssets}
+              roundToken={roundToken}
+              phase={phase}
               resetSignal={resetSignal}
               onReady={handleSceneReady}
               onError={handleResourceError}
@@ -397,20 +1330,20 @@ export function App() {
           id="round-campus-map"
           data-expanded={effectiveMapExpanded}
           data-split={splitView}
-          data-phase={state.phase}
+          data-phase={phase}
           data-hidden={!mapVisible}
           inert={!mapVisible}
           aria-label="Campus map"
         >
           <div className="map-dock__frame">
             <CampusMap
-              bounds={catalog.bounds}
-              phase={state.phase}
-              roundToken={state.roundToken}
+              bounds={bounds}
+              phase={phase}
+              roundToken={roundToken}
               expanded={effectiveMapExpanded}
               onToggleExpanded={handleToggleMapExpanded}
-              guessPoint={state.guessPoint}
-              revealResult={revealResult}
+              guessPoint={guessPoint}
+              revealResult={phase === 'revealed' ? currentResult : null}
               onPinChange={handlePinChange}
               onPinRejected={handlePinRejected}
               onReady={handleMapReady}
@@ -421,16 +1354,20 @@ export function App() {
         </section>
 
         <GameHud
-          roundNumber={state.currentIndex + 1}
-          totalRounds={state.roundOrder.length}
+          roundNumber={
+            phase === 'revealed' && currentResult
+              ? currentResult.roundNumber
+              : activeIndex + 1
+          }
+          totalRounds={totalRounds}
           remainingSeconds={remainingSeconds}
           isWarning={isWarningTime(remainingSeconds)}
           isCritical={isCriticalTime(remainingSeconds)}
-          phase={state.phase}
-          isWalk={currentRound?.kind === 'walk'}
+          phase={phase}
+          isWalk={activeMedia?.round.kind === 'walk'}
           isFallback={sceneStatus.isFallback}
           canResetScene={sceneStatus.canReset}
-          hasPin={state.guessPoint !== null}
+          hasPin={guessPoint !== null}
           mapExpanded={effectiveMapExpanded}
           mapVisible={mapVisible}
           onHideMap={() => {
@@ -441,18 +1378,18 @@ export function App() {
           fallbackMessage={sceneStatus.fallbackMessage}
           stepError={sceneStatus.stepError}
           pinFeedback={pinFeedback}
-          error={state.error}
+          error={roundError}
           onSubmit={handleSubmit}
           onResetView={handleResetView}
           onToggleMapExpanded={() => {
-            if (state.phase !== 'revealed' && mapHidden) setMapHidden(false)
+            if (phase !== 'revealed' && mapHidden) setMapHidden(false)
             else handleToggleMapExpanded()
           }}
           onRetry={handleRetry}
           expandButtonRef={expandButtonRef}
         />
 
-        {state.phase === 'revealed' && currentResult && (
+        {phase === 'revealed' && currentResult && (
           <RevealPanel
             result={currentResult}
             isLastRound={isLastRound}
