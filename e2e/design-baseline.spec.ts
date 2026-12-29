@@ -19,6 +19,7 @@ for (const [width, height] of [[1440, 900], [1024, 600], [390, 844]]) {
     for (let round = 1; round <= 5; round += 1) {
       await expect(page.locator('.game-stage')).toHaveAttribute('data-phase', 'guessing')
       await expect(page.locator('.timer-pill__round')).toHaveText(`Round ${round} of 5`)
+      await button('Place guess').click()
       await page.locator('.campus-map__canvas').click()
       await button('Submit guess').click()
       if (round === 1) {

@@ -268,7 +268,7 @@ test.describe('M1 AggieGuessr browser QA suite', () => {
     guards.assertClean()
   })
 
-  test('3. map renders local GeoJSON with zero external requests and ODbL attribution in compact and expanded modes', async ({
+  test('3. map renders local GeoJSON with zero external requests and ODbL attribution when opened', async ({
     page,
   }) => {
     const guards = attachGuards(page)
@@ -291,20 +291,13 @@ test.describe('M1 AggieGuessr browser QA suite', () => {
     const labelCount = await page.locator('.campus-map__labels .campus-map__label').count()
     expect(labelCount, 'GeoJSON labels should render').toBeGreaterThan(0)
 
-    // Compact mode attribution (minimal OSM link)
+    await expect(page.locator('.map-dock')).toBeHidden()
+    await page.getByRole('button', { name: 'Place guess' }).click()
     const attribution = page.locator('.campus-map__attribution')
     await expect(attribution).toBeVisible()
-    await expect(attribution).toContainText('OpenStreetMap contributors')
     await expect(attribution.locator('a')).toHaveAttribute(
-      'href',
-      'https://www.openstreetmap.org/copyright',
+      'href', 'https://www.openstreetmap.org/copyright',
     )
-
-    // Expanded mode attribution
-    await page.getByRole('button', { name: 'Expand map' }).click()
-    await expect(page.locator('.campus-map')).toHaveClass(/campus-map--expanded/)
-    await expect(attribution).toBeVisible()
-    await expect(attribution).toContainText('OpenStreetMap contributors')
 
     // Verify zero tile <img> elements from external hosts
     const tileSrcs = await page
@@ -325,6 +318,7 @@ test.describe('M1 AggieGuessr browser QA suite', () => {
     await page.goto(baseOrigin)
     await page.getByRole('button', { name: 'Start game' }).click()
     await waitForRoundReady(page)
+    await page.getByRole('button', { name: 'Place guess' }).click()
 
     const submitBtn = page.getByRole('button', { name: 'Tap the map to place a pin' })
     await expect(submitBtn).toBeDisabled()
@@ -374,6 +368,7 @@ test.describe('M1 AggieGuessr browser QA suite', () => {
     await page.goto(baseOrigin)
     await page.getByRole('button', { name: 'Start game' }).click()
     await waitForRoundReady(page)
+    await page.getByRole('button', { name: 'Place guess' }).click()
 
     const placePinBtn = page.getByRole('button', { name: 'Tap the map to place a pin' })
     await expect(placePinBtn).toBeDisabled()
@@ -397,7 +392,7 @@ test.describe('M1 AggieGuessr browser QA suite', () => {
     guards.assertClean()
   })
 
-  test('6. expanding map toggles fullscreen preserving pin and zoom; Escape collapses and restores focus', async ({
+  test('6. switching views preserves pin and zoom, and Escape restores focus', async ({
     page,
   }) => {
     const guards = attachGuards(page)
@@ -407,6 +402,7 @@ test.describe('M1 AggieGuessr browser QA suite', () => {
     await page.goto(baseOrigin)
     await page.getByRole('button', { name: 'Start game' }).click()
     await waitForRoundReady(page)
+    await page.getByRole('button', { name: 'Place guess' }).click()
 
     // Zoom in twice so zoom level differs from default fitBounds
     await page.locator('.leaflet-control-zoom-in').click()
@@ -417,56 +413,19 @@ test.describe('M1 AggieGuessr browser QA suite', () => {
     await page.getByRole('button', { name: 'Pin map center' }).click()
     await expect(page.locator('.campus-map__marker--you')).toHaveCount(1)
 
-    const labelsBefore = await page
-      .locator('.campus-map__labels .campus-map__label')
-      .allTextContents()
-
-    const expandBtn = page.getByRole('button', { name: 'Expand map' })
-    await expandBtn.click()
-
-    await expect(page.locator('.map-dock')).toHaveAttribute('data-expanded', 'true')
-    await expect(page.locator('.campus-map')).toHaveClass(/campus-map--expanded/)
-
-    const mapRect = await getVisibleRect(page.locator('.campus-map'), 'expanded map')
-    expect(mapRect.width).toBeGreaterThanOrEqual(1438)
-    expect(mapRect.height).toBeGreaterThanOrEqual(898)
-
-    // Wait for ResizeObserver + setTimeout(180) stabilization
-    await page.waitForTimeout(300)
-
-    // Pin tip must still exist and sit at the expanded map center
-    const expandedPin = await getGuessMarkerTip(page)
-    expect(Math.abs(expandedPin.x - (mapRect.left + mapRect.width / 2))).toBeLessThan(6)
-    expect(Math.abs(expandedPin.y - (mapRect.top + mapRect.height / 2))).toBeLessThan(6)
-
-    // Wait until zoom-in disabled state check confirms zoom didn't reset down to min/fitBounds
-    const zoomInBtn = page.locator('.leaflet-control-zoom-in')
-    const zoomInDisabledExpanded = await zoomInBtn.getAttribute('aria-disabled')
-
-    // Escape collapses and restores focus to the expand button
+    const map = page.locator('.map-dock')
+    const labels = page.locator('.campus-map__labels')
+    const before = await labels.innerHTML()
+    const pin = await getGuessMarkerTip(page)
     await page.keyboard.press('Escape')
-    await page.waitForTimeout(300)
-
-    await expect(page.locator('.map-dock')).toHaveAttribute('data-expanded', 'false')
-    await expect(page.locator('.campus-map')).not.toHaveClass(/campus-map--expanded/)
-    await expect(page.getByRole('button', { name: 'Expand map' })).toBeFocused()
-
-    // Pin remains centered in compact map too
-    const compactRect = await getVisibleRect(page.locator('.campus-map'), 'compact map')
-    const compactPin = await getGuessMarkerTip(page)
-    expect(Math.abs(compactPin.x - (compactRect.left + compactRect.width / 2))).toBeLessThan(6)
-    expect(Math.abs(compactPin.y - (compactRect.top + compactRect.height / 2))).toBeLessThan(6)
-
-    const zoomInDisabledCompact = await zoomInBtn.getAttribute('aria-disabled')
-    expect(zoomInDisabledCompact).toBe(zoomInDisabledExpanded)
-
-    const labelsAfter = await page
-      .locator('.campus-map__labels .campus-map__label')
-      .allTextContents()
-    expect(labelsAfter.length).toBeGreaterThan(0)
-    // With center and zoom preserved, the compact label set should still overlap heavily with before
-    const sharedLabels = labelsAfter.filter((name) => labelsBefore.includes(name))
-    expect(sharedLabels.length, 'labels should remain consistent after expand/collapse').toBeGreaterThan(0)
+    await expect(map).toBeHidden()
+    const reopen = page.getByRole('button', { name: 'View map' })
+    await expect(reopen).toBeFocused()
+    await reopen.click()
+    await expect(map).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Submit guess' })).toBeEnabled()
+    expect(await labels.innerHTML()).toBe(before)
+    expect(await getGuessMarkerTip(page)).toEqual(pin)
 
     guards.assertClean()
   })
@@ -481,6 +440,7 @@ test.describe('M1 AggieGuessr browser QA suite', () => {
     await page.goto(baseOrigin)
     await page.getByRole('button', { name: 'Start game' }).click()
     await waitForRoundReady(page)
+    await page.getByRole('button', { name: 'Place guess' }).click()
 
     // Place a pin on west campus (inside bounds, clear of top-left zoom control, distant from Mrak Hall)
     await clickMapOffset(page, 0.25, 0.32)
@@ -523,7 +483,7 @@ test.describe('M1 AggieGuessr browser QA suite', () => {
 
     // Verify player can collapse reveal map to inspect the original photo and re-open it
     await page.getByRole('button', { name: 'View photo' }).click()
-    await expect(page.locator('.map-dock')).toHaveAttribute('data-expanded', 'false')
+    await expect(page.locator('.map-dock')).toHaveAttribute('data-hidden', 'true')
     await expect(page.locator('.scene-layer')).not.toHaveAttribute('inert', '')
     await page.waitForTimeout(200)
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'qa-reveal-photo-1440x900.png') })
@@ -569,7 +529,7 @@ test.describe('M1 AggieGuessr browser QA suite', () => {
     await page.getByRole('button', { name: 'Start game' }).click()
     await waitForRoundReady(page)
 
-    await page.getByRole('button', { name: 'Expand map' }).click()
+    await page.getByRole('button', { name: 'Place guess' }).click()
     await expect(page.locator('.map-dock')).toHaveAttribute('data-expanded', 'true')
     await page.waitForTimeout(250)
 
@@ -625,6 +585,7 @@ test.describe('M1 AggieGuessr browser QA suite', () => {
     await page.goto(baseOrigin)
     await page.getByRole('button', { name: 'Start game' }).click()
     await waitForRoundReady(page)
+    await page.getByRole('button', { name: 'Place guess' }).click()
 
     await clickMapOffset(page, 0.5, 0.5)
     await page.getByRole('button', { name: 'Submit guess' }).click()
@@ -639,10 +600,10 @@ test.describe('M1 AggieGuessr browser QA suite', () => {
     await expect(page.locator('.recap-screen')).toHaveCount(0)
     await expect(page.locator('.campus-map__marker--you')).toHaveCount(0)
     await expect(page.locator('.campus-map__marker--start')).toHaveCount(0)
-    await expect(page.getByRole('button', { name: 'Tap the map to place a pin' })).toBeDisabled()
+    await expect(page.getByRole('button', { name: 'Place guess' })).toBeVisible()
     await expect(page.locator('.timer-pill__round')).toHaveText('Round 1 of 1')
     await expect(page.locator('.timer-pill__status')).toHaveCount(0)
-    await expect(page.locator('.map-dock')).toHaveAttribute('data-expanded', 'false')
+    await expect(page.locator('.map-dock')).toHaveAttribute('data-hidden', 'true')
 
     guards.assertClean()
   })
@@ -698,9 +659,13 @@ test.describe('M1 AggieGuessr browser QA suite', () => {
     await page.goto(baseOrigin)
     await page.getByRole('button', { name: 'Start game' }).click()
     await waitForRoundReady(page)
+    await page.getByRole('button', { name: 'Place guess' }).click()
 
     await clickMapOffset(page, 0.35, 0.45)
     await expect(page.locator('.campus-map__marker--you')).toHaveCount(1)
+
+    await page.getByRole('button', { name: 'View photo' }).click()
+    await expect(page.locator('.map-dock')).toBeHidden()
 
     // Advance past 2:00
     await page.clock.fastForward(122_000)
@@ -724,7 +689,7 @@ test.describe('M1 AggieGuessr browser QA suite', () => {
     guards.assertClean()
   })
 
-  test('11a. viewport 1440x900 compact and expanded layout checks (no overlap, all key controls visible)', async ({
+  test('11a. viewport 1440x900 photo and map layout checks (no overlap, all key controls visible)', async ({
     page,
   }) => {
     const guards = attachGuards(page)
@@ -738,48 +703,13 @@ test.describe('M1 AggieGuessr browser QA suite', () => {
 
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'qa-play-1440x900.png') })
 
-    const timer = await getVisibleRect(page.locator('.timer-pill'), 'timer pill')
-    const attribution = await getVisibleRect(
-      page.locator('.campus-map__attribution'),
-      'ODbL attribution',
-    )
-    const expandBtn = await getVisibleRect(
-      page.getByRole('button', { name: 'Expand map' }),
-      'expand button',
-    )
-    const submitBtn = await getVisibleRect(
-      page.getByRole('button', { name: 'Tap the map to place a pin' }),
-      'submit button',
-    )
-    const zoomControl = await getVisibleRect(
-      page.locator('.leaflet-control-zoom'),
-      'Leaflet zoom controls',
-    )
+    await expect(page.locator('.map-dock')).toBeHidden()
+    const photoControls = await getVisibleRect(page.locator('.scene-controls'), 'photo controls')
+    const placeGuess = await getVisibleRect(page.getByRole('button', { name: 'Place guess' }), 'place guess')
+    expectNoOverlap(photoControls, 'photo controls', placeGuess, 'place guess', true)
+    expectInsideViewport(placeGuess, viewport, 'place guess')
 
-    for (const [name, rect] of [
-      ['timer', timer],
-      ['attribution', attribution],
-      ['expandBtn', expandBtn],
-      ['submitBtn', submitBtn],
-      ['zoomControl', zoomControl],
-    ] as const) {
-      expectInsideViewport(rect, viewport, name)
-    }
-
-    expectNoOverlap(timer, 'timer', expandBtn, 'expandBtn', true)
-    expectNoOverlap(timer, 'timer', submitBtn, 'submitBtn', true)
-    expectNoOverlap(attribution, 'attribution', submitBtn, 'submitBtn', true)
-    expectNoOverlap(expandBtn, 'expandBtn', submitBtn, 'submitBtn', true)
-    expectNoOverlap(expandBtn, 'expandBtn', zoomControl, 'zoomControl', true)
-
-    const photoControls = page.locator('.scene-controls')
-    const photoRect = await getVisibleRect(photoControls, 'photo scene controls')
-    expectNoOverlap(photoRect, 'photoControls', timer, 'timer', true)
-    expectNoOverlap(photoRect, 'photoControls', submitBtn, 'submitBtn', true)
-    await expect(page.getByRole('button', { name: 'Reset view' })).toHaveCount(1)
-
-    // Expanded mode at 1440x900
-    await page.getByRole('button', { name: 'Expand map' }).click()
+    await page.getByRole('button', { name: 'Place guess' }).click()
     await page.waitForTimeout(300)
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'qa-expanded-1440x900.png') })
 
@@ -789,7 +719,7 @@ test.describe('M1 AggieGuessr browser QA suite', () => {
       'expanded attribution',
     )
     const collapseBtn = await getVisibleRect(
-      page.getByRole('button', { name: /Collapse map/ }),
+      page.getByRole('button', { name: /View photo/ }),
       'collapse button',
     )
     const expSubmit = await getVisibleRect(
@@ -820,7 +750,7 @@ test.describe('M1 AggieGuessr browser QA suite', () => {
     guards.assertClean()
   })
 
-  test('11b. viewport 1024x600 compact, expanded, and reveal layout checks (no overlap, all key controls visible)', async ({
+  test('11b. viewport 1024x600 photo, map, and reveal layout checks (no overlap, all key controls visible)', async ({
     page,
   }) => {
     const guards = attachGuards(page)
@@ -836,48 +766,13 @@ test.describe('M1 AggieGuessr browser QA suite', () => {
 
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'qa-play-1024x600.png') })
 
-    const timer = await getVisibleRect(page.locator('.timer-pill'), 'timer pill')
-    const attribution = await getVisibleRect(
-      page.locator('.campus-map__attribution'),
-      'ODbL attribution',
-    )
-    const expandBtn = await getVisibleRect(
-      page.getByRole('button', { name: 'Expand map' }),
-      'expand button',
-    )
-    const submitBtn = await getVisibleRect(
-      page.getByRole('button', { name: 'Tap the map to place a pin' }),
-      'submit button',
-    )
-    const zoomControl = await getVisibleRect(
-      page.locator('.leaflet-control-zoom'),
-      'Leaflet zoom controls',
-    )
+    await expect(page.locator('.map-dock')).toBeHidden()
+    const photoControls = await getVisibleRect(page.locator('.scene-controls'), 'photo controls')
+    const placeGuess = await getVisibleRect(page.getByRole('button', { name: 'Place guess' }), 'place guess')
+    expectNoOverlap(photoControls, 'photo controls', placeGuess, 'place guess', true)
+    expectInsideViewport(placeGuess, viewport, 'place guess')
 
-    for (const [name, rect] of [
-      ['timer', timer],
-      ['attribution', attribution],
-      ['expandBtn', expandBtn],
-      ['submitBtn', submitBtn],
-      ['zoomControl', zoomControl],
-    ] as const) {
-      expectInsideViewport(rect, viewport, name)
-    }
-
-    expectNoOverlap(timer, 'timer', expandBtn, 'expandBtn', true)
-    expectNoOverlap(timer, 'timer', submitBtn, 'submitBtn', true)
-    expectNoOverlap(attribution, 'attribution', submitBtn, 'submitBtn', true)
-    expectNoOverlap(expandBtn, 'expandBtn', submitBtn, 'submitBtn', true)
-    expectNoOverlap(expandBtn, 'expandBtn', zoomControl, 'zoomControl', true)
-
-    const photoControls = page.locator('.scene-controls')
-    const photoRect = await getVisibleRect(photoControls, 'photo scene controls')
-    expectNoOverlap(photoRect, 'photoControls', timer, 'timer', true)
-    expectNoOverlap(photoRect, 'photoControls', submitBtn, 'submitBtn', true)
-    await expect(page.getByRole('button', { name: 'Reset view' })).toHaveCount(1)
-
-    // Expanded mode at 1024x600
-    await page.getByRole('button', { name: 'Expand map' }).click()
+    await page.getByRole('button', { name: 'Place guess' }).click()
     await page.waitForTimeout(300)
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'qa-expanded-1024x600.png') })
 
@@ -887,7 +782,7 @@ test.describe('M1 AggieGuessr browser QA suite', () => {
       'expanded attribution',
     )
     const collapseBtn = await getVisibleRect(
-      page.getByRole('button', { name: /Collapse map/ }),
+      page.getByRole('button', { name: /View photo/ }),
       'collapse button',
     )
     const expSubmit = await getVisibleRect(
@@ -915,9 +810,10 @@ test.describe('M1 AggieGuessr browser QA suite', () => {
     expectNoOverlap(collapseBtn, 'collapseBtn', expSubmit, 'expSubmit', true)
     expectNoOverlap(collapseBtn, 'collapseBtn', expZoom, 'expZoom', true)
 
-    // Collapse back, place pin, submit and capture Reveal screenshot at 1024x600
+    // Switch to the photo, then reopen the map to submit a guess.
     await page.keyboard.press('Escape')
-    await page.waitForTimeout(250)
+    await expect(page.locator('.map-dock')).toBeHidden()
+    await page.getByRole('button', { name: 'Place guess' }).click()
     await clickMapOffset(page, 0.35, 0.45)
     await page.getByRole('button', { name: 'Submit guess' }).click()
     await expect(page.locator('.reveal-panel')).toBeVisible()
@@ -935,6 +831,7 @@ test.describe('M1 AggieGuessr browser QA suite', () => {
     await page.goto(baseOrigin)
     await page.getByRole('button', { name: 'Start game' }).click()
     await waitForRoundReady(page)
+    await page.getByRole('button', { name: 'Place guess' }).click()
     await clickMapOffset(page, 0.5, 0.5)
     await expect(page.locator('.campus-map__marker--you')).toHaveCount(1)
 

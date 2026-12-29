@@ -4,7 +4,7 @@ test('map labels follow rapid zoom steps without fetching new tiles or placing p
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/')
   await page.getByRole('button', { name: 'Start game' }).click()
-  await page.getByRole('button', { name: 'Expand map' }).click()
+  await page.getByRole('button', { name: 'Place guess' }).click()
   await expect(page.locator('.campus-map__label').first()).toBeVisible()
   const requests: string[] = []
   page.on('request', request => requests.push(request.url()))
@@ -45,7 +45,7 @@ test('a road stays labeled when its longest segment is outside the view', async 
   }))
   await page.goto('/')
   await page.getByRole('button', { name: 'Start game' }).click()
-  await page.getByRole('button', { name: 'Expand map' }).click()
+  await page.getByRole('button', { name: 'Place guess' }).click()
   const label = page.getByText('Campus Way', { exact: true })
   await expect(label).toBeVisible()
   for (let i = 0; i < 6; i++) await page.locator('.leaflet-control-zoom-in').click()

@@ -63,6 +63,7 @@ test('review five completed rounds, recover a failed map and replay', async ({ p
     await button('Start game').click()
     for (let i = 0; i < 5; i++) {
       await expect(page.locator('.game-stage')).toHaveAttribute('data-phase', 'guessing')
+      await button('Place guess').click()
       await page.locator('.campus-map__canvas').click()
       await button('Submit guess').click()
       if (i === 4) await page.route('**/*.geojson', route => route.abort())
