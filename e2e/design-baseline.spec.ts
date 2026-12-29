@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 
 // BUILD_PROFILE=fixture npm run test:e2e -- design-baseline
-test.skip(process.env.BUILD_PROFILE !== 'fixture', 'Requires the one-round fixture')
+test.skip(process.env.BUILD_PROFILE !== 'fixture', 'Requires the fixture build')
 
 for (const [width, height] of [[1440, 900], [1024, 600], [390, 844]]) {
   test(`Home and Recap at ${width}x${height}`, async ({ page }, info) => {
@@ -16,11 +16,16 @@ for (const [width, height] of [[1440, 900], [1024, 600], [390, 844]]) {
     }
     await capture('home', 'Start game')
     await button('Start game').click()
-    await expect(page.locator('.game-stage')).toHaveAttribute('data-phase', 'guessing')
-    await page.locator('.campus-map__canvas').click()
-    await button('Submit guess').click()
-    await capture('reveal', 'See results')
-    await button('See results').click()
+    for (let round = 1; round <= 5; round += 1) {
+      await expect(page.locator('.game-stage')).toHaveAttribute('data-phase', 'guessing')
+      await expect(page.locator('.timer-pill__round')).toHaveText(`Round ${round} of 5`)
+      await page.locator('.campus-map__canvas').click()
+      await button('Submit guess').click()
+      if (round === 1) {
+        await capture('reveal', 'Next round')
+      }
+      await button(round === 5 ? 'See results' : 'Next round').click()
+    }
     await expect(button('Play again')).toBeVisible()
     await capture('recap', 'Play again')
     const table = page.getByRole('table', { name: 'Round results' })

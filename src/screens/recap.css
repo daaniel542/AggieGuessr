@@ -208,15 +208,17 @@
   padding: .45em 1.05em;
 }
 @media (max-height: 700px) {
-  .recap-panel { padding: 14px 20px; font-size: .92rem; }
-  .recap-review { margin-top: 10px; }
-  .recap-panel :is(h1, .recap-review h2) { font-size: 1.35rem; }
-  .recap-score__value { font-size: 2.7rem; }
-  .recap-table { margin-top: 6px; }
-  .recap-table :is(td, th) { padding-block: 4px; }
-  .recap-story { margin-top: 10px; padding-top: 10px; }
-  .recap-actions { margin-top: 28px; }
-  .recap-actions__replay { font-size: 1.25rem; }
+  .recap-panel { padding: 12px 18px; font-size: .86rem; max-height: calc(100dvh - 24px); }
+  .recap-review { margin-top: 8px; }
+  .recap-panel :is(h1, .recap-review h2) { font-size: 1.2rem; }
+  .recap-score__value { font-size: 2.35rem; }
+  .recap-score__track { margin-top: .35em; height: 8px; }
+  .recap-table { margin-top: 4px; }
+  .recap-table :is(td, th) { height: 32px; padding-block: 3px; }
+  .recap-story { margin-top: 8px; padding-top: 8px; font-size: .85em; }
+  .recap-thumbnail { flex: 0 0 24%; }
+  .recap-actions { margin-top: 22px; }
+  .recap-actions__replay { font-size: 1.15rem; min-height: 44px; padding: .35em .95em; }
 }
 
 @media (max-width: 760px) {
