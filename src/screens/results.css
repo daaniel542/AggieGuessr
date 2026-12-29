@@ -39,7 +39,7 @@
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: clamp(10px, 1.3vw, 24px);
 }
-.results-gallery button, .results-replay {
+.results-gallery button {
   font: inherit;
   color: inherit;
   padding: 0;
@@ -55,8 +55,7 @@
 .results-gallery span { font-size: .9rem; color: var(--muted); }
 .results footer { margin-top: 1.6rem; display: grid; justify-items: center; gap: .75rem; }
 .results .cow-action { font-size: 1.2rem; padding: .78em 1.25em; }
-.results-replay { color: var(--muted); font-size: .92rem; }
-.results-replay:hover { text-decoration: underline; }
+.results footer small { color: var(--muted); }
 .results footer p:empty { display: none; }
 @media (max-height: 740px) and (min-width: 761px) {
   .results { padding-block: 15px; gap: 13px; }

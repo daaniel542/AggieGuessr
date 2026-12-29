@@ -155,16 +155,6 @@ export function App() {
     rawDispatch({ type: 'START_GAME', roundOrder: order, now })
   }, [catalog, resetRoundUiState])
 
-  const handleReplay = useCallback(() => {
-    if (!catalog) return
-    const order = drawRoundOrder(catalog.rounds, catalog.profile)
-    const now = Date.now()
-    setNowMs(now)
-    setMapExpanded(false)
-    resetRoundUiState()
-    rawDispatch({ type: 'REPLAY', roundOrder: order, now })
-  }, [catalog, resetRoundUiState])
-
   const handleMapReady = useCallback((roundToken: number) => {
     const now = Date.now()
     setNowMs(now)
@@ -328,7 +318,6 @@ export function App() {
         totalScore={totalScore}
         maxScore={maxScore}
         credits={credits}
-        onReplay={handleReplay}
       />
     )
   }

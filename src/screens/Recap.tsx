@@ -21,7 +21,7 @@ export function Recap({
   credits,
   initialIndex,
   onBack,
-}: Omit<RecapProps, 'onReplay'> & { initialIndex: number; onBack: () => void }) {
+}: RecapProps & { initialIndex: number; onBack: () => void }) {
   const [selectedIndex, setSelectedIndex] = useState(initialIndex)
   const [mapFailed, setMapFailed] = useState(false)
   const titleRef = useRef<HTMLHeadingElement>(null)

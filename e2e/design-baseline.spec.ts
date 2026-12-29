@@ -26,7 +26,7 @@ for (const [width, height] of [[1440, 900], [1024, 600], [390, 844]]) {
       }
       await button(round === 5 ? 'See results' : 'Next round').click()
     }
-    await expect(button('Play again')).toBeVisible()
+    await expect(button('Play again')).toHaveCount(0)
     await expect(page.getByText(/Sample data/)).toBeVisible()
     await expect(page.locator('.results-gallery button')).toHaveCount(5)
     await expect(page.locator('.distribution-plot polyline')).toBeVisible()

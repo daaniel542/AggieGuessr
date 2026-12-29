@@ -5,19 +5,11 @@ import './results.css'
 
 const format = (value: number) => Math.round(value).toLocaleString('en-US')
 
-// Isolated preview fixture. Each entry counts games in a 200-point interval.
-const bins = [0, 0, 1, 1, 1, 2, 3, 4, 6, 9, 12, 17, 21, 25, 29, 32, 31, 28, 25, 21, 16, 11, 7, 4, 2]
-const count = bins.reduce((sum, n) => sum + n, 0)
-const midpoint = (i: number) => 200 * i + 100
-const mean = bins.reduce((sum, n, i) => sum + n * midpoint(i), 0) / count
-const deviation = Math.sqrt(bins.reduce((sum, n, i) => sum + n * (midpoint(i) - mean) ** 2, 0) / count)
-const example = { bins, mean: Math.round(mean), deviation, count }
+// Local design preview only. Live statistics come from the daily completion response.
+const example = { mean: 3200, deviation: 650, count: 312 }
 
 function Distribution({ score, stats }: { score: number; stats: typeof example }) {
-  const { bins, mean, deviation, count } = stats
-  const peak = Math.max(...bins, 1)
-  const selected = Math.min(Math.floor(score / 5000 * bins.length), bins.length - 1)
-  const interval = 1000 / bins.length
+  const { mean, deviation, count } = stats
   const curve = Array.from({ length: 201 }, (_, i) => {
     const z = (25 * i - mean) / deviation
     return [5 * i, 150 - 145 * Math.exp(-0.5 * z * z)].join(',')
@@ -28,23 +20,21 @@ function Distribution({ score, stats }: { score: number; stats: typeof example }
       <p>Sample data · {format(count)} games · Average {format(mean)} · Std. dev. {format(deviation)}</p>
       <div className="distribution-plot">
         <svg viewBox="0 0 1000 150" preserveAspectRatio="none" role="img"
-          aria-label={`Sample score distribution. You scored ${format(score)} out of 5,000.`}>
-          {bins.map((n, i) => {
-            const height = Math.max(i === selected ? 4 : 0, 135 * n / peak)
-            return <rect key={i} x={interval * i + 3} width={interval - 6} y={150 - height}
-              height={height} fill={i === selected ? '#ffce32' : '#b8d6e8'} />
-          })}
-          {deviation > 0 && <polyline points={curve.join(' ')} stroke="#467db2" strokeWidth="2"
-            vectorEffect="non-scaling-stroke" fill="none" />}
+          aria-label={`Fitted normal curve for sample scores. You scored ${format(score)} out of 5,000.`}>
+          <path d={`M0 150 L${curve.join(' ')} L1000 150 Z`} fill="#dcebf3" />
+          <polyline points={curve.join(' ')} stroke="#467db2" strokeWidth="2"
+            vectorEffect="non-scaling-stroke" fill="none" />
+          <path d={`M${mean / 5} 6 V150`} stroke="#5b6c82" strokeDasharray="4 4" />
+          <path d={`M${score / 5} 0 V150`} stroke="#e7a907" strokeWidth="4" vectorEffect="non-scaling-stroke" />
         </svg>
-        <strong style={{ left: (selected + .5) / bins.length * 100 + '%' }}>You</strong>
+        <strong style={{ left: `clamp(1rem, ${score / 50}%, calc(100% - 1rem))` }}>You</strong>
       </div>
       <div className="distribution-scale"><span>0</span><span>2,500</span><span>5,000</span></div>
     </section>
   )
 }
 
-export function Results({ onReplay, ...game }: RecapProps) {
+export function Results(game: RecapProps) {
   const { results, totalScore, maxScore, photosByRound } = game
   const [review, setReview] = useState<number | null>(null)
   const [message, setMessage] = useState('')
@@ -99,7 +89,7 @@ export function Results({ onReplay, ...game }: RecapProps) {
       </section>
       <footer>
         <button className="cow-action" onClick={share}>Share results</button>
-        <button className="results-replay" onClick={onReplay}>Play again</button>
+        <small>Next challenge at midnight Pacific time</small>
         <p role="status">{message}</p>
       </footer>
     </main>

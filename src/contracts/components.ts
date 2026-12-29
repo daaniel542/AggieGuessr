@@ -97,5 +97,4 @@ export interface RecapProps {
   readonly totalScore: number
   readonly maxScore: number
   readonly credits: readonly CreditEntry[]
-  readonly onReplay: () => void
 }
