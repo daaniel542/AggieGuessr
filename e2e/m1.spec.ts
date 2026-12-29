@@ -502,6 +502,7 @@ test.describe('M1 AggieGuessr browser QA suite', () => {
     expect.soft(btnBox ? btnBox.height : 0, 'See results button should not be vertically squished (< 40px)').toBeGreaterThanOrEqual(40)
 
     await seeResultsBtn.click()
+    await page.locator('.results-gallery button').first().click()
     await expect(page.locator('.recap-screen')).toBeVisible()
     await expect(page.locator('.brand')).toHaveCount(0)
 
@@ -579,7 +580,7 @@ test.describe('M1 AggieGuessr browser QA suite', () => {
     guards.assertClean()
   })
 
-  test('8. Play again resets cleanly to a fresh Round 1 of 1 with no stale pin or result', async ({
+  test('8. completed rounds can be reviewed without a replay action', async ({
     page,
   }) => {
     const guards = attachGuards(page)
@@ -594,21 +595,13 @@ test.describe('M1 AggieGuessr browser QA suite', () => {
     await clickMapOffset(page, 0.5, 0.5)
     await page.getByRole('button', { name: 'Submit guess' }).click()
     await page.getByRole('button', { name: 'See results' }).click()
+    await page.locator('.results-gallery button').first().click()
     await expect(page.locator('.recap-screen')).toBeVisible()
     await expect(page.locator('.brand')).toHaveCount(0)
 
-    await page.getByRole('button', { name: 'Play again' }).click()
-    await waitForRoundReady(page)
-
-    await expect(page.locator('.reveal-panel')).toHaveCount(0)
-    await expect(page.locator('.recap-screen')).toHaveCount(0)
-    await expect(page.locator('.campus-map__marker--you')).toHaveCount(0)
-    await expect(page.locator('.campus-map__marker--start')).toHaveCount(0)
-    await expect(page.getByRole('button', { name: 'Hide map' })).toBeVisible()
-    await expect(page.locator('.timer-pill__round')).toHaveText('Round 1 of 1')
-    await expect(page.locator('.timer-pill__status')).toHaveCount(0)
-    await expect(page.locator('.map-dock')).toHaveAttribute('data-split', 'true')
-
+    await page.getByRole('button', { name: 'Back to results' }).click()
+    await expect(page.getByRole('button', { name: 'Play again' })).toHaveCount(0)
+    await expect(page.locator('.results-gallery button')).toHaveCount(1)
     guards.assertClean()
   })
 
@@ -640,6 +633,7 @@ test.describe('M1 AggieGuessr browser QA suite', () => {
     await expect(page.locator('.campus-map__marker--start')).toHaveCount(1)
 
     await page.getByRole('button', { name: 'See results' }).click()
+    await page.locator('.results-gallery button').first().click()
     await expect(page.locator('.recap-screen')).toBeVisible()
     await expect(page.locator('.brand')).toHaveCount(0)
     const row = page.locator('.recap-table tbody tr').first()
@@ -685,6 +679,7 @@ test.describe('M1 AggieGuessr browser QA suite', () => {
     expect(points).toBeLessThanOrEqual(1_000)
 
     await page.getByRole('button', { name: 'See results' }).click()
+    await page.locator('.results-gallery button').first().click()
     const row = page.locator('.recap-table tbody tr').first()
     await expect(row).toContainText(`${new Intl.NumberFormat('en-US').format(distanceM)} m`)
     await expect(row).toContainText('(time’s up)')
@@ -817,7 +812,7 @@ test.describe('M1 AggieGuessr browser QA suite', () => {
     guards.assertClean()
   })
 
-  test('12. refresh clears run state back to homepage', async ({ page }) => {
+  test('12. refresh preserves daily attempt and offers Resume round 1 with restored pin', async ({ page }) => {
     const guards = attachGuards(page)
     await guards.installNetworkBlock()
     await page.setViewportSize({ width: 1440, height: 900 })
@@ -832,10 +827,15 @@ test.describe('M1 AggieGuessr browser QA suite', () => {
     await page.reload()
 
     await expect(page.locator('.home-screen')).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Start game' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Resume round 1' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Start game' })).toHaveCount(0)
     await expect(page.locator('.timer-pill')).toHaveCount(0)
     await expect(page.locator('.game-stage')).toHaveCount(0)
-    await expect(page.locator('.campus-map__marker--you')).toHaveCount(0)
+
+    await page.getByRole('button', { name: 'Resume round 1' }).click()
+    await waitForRoundReady(page)
+    await expect(page.locator('.campus-map__marker--you')).toHaveCount(1)
+    await expect(page.getByRole('button', { name: 'Submit guess' })).toBeEnabled()
 
     guards.assertClean()
   })

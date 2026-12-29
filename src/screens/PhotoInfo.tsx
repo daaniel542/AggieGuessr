@@ -2,13 +2,32 @@ import { useRef } from 'react'
 import type { Credit, CreditEntry } from '../contracts'
 import './photo-info.css'
 
+function isSafeHttpUrl(url: string): boolean {
+  try {
+    const parsed = new URL(url)
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:'
+  } catch {
+    return false
+  }
+}
+
 function License({ credit }: { credit: Credit }) {
+  const safeSourceUrl =
+    credit.sourceUrl && isSafeHttpUrl(credit.sourceUrl) ? credit.sourceUrl : null
+  const safeLicenseUrl =
+    credit.licenseUrl && isSafeHttpUrl(credit.licenseUrl)
+      ? credit.licenseUrl
+      : null
   return (
     <p>
-      <a href={credit.sourceUrl} target="_blank" rel="noopener noreferrer">{credit.creator}</a>
+      {safeSourceUrl ? (
+        <a href={safeSourceUrl} target="_blank" rel="noopener noreferrer">{credit.creator}</a>
+      ) : (
+        <span>{credit.creator}</span>
+      )}
       {' · '}
-      {credit.licenseUrl ? (
-        <a href={credit.licenseUrl} target="_blank" rel="noopener noreferrer">{credit.license}</a>
+      {safeLicenseUrl ? (
+        <a href={safeLicenseUrl} target="_blank" rel="noopener noreferrer">{credit.license}</a>
       ) : credit.license}
       <small>{credit.edits}</small>
     </p>

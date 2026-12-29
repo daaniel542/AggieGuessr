@@ -5,7 +5,7 @@ import { createServer } from 'vite'
 test.skip(process.env.BUILD_PROFILE !== 'fixture', 'Uses the local fixture photo')
 
 // Supply five distinct camera positions only in this test's isolated dev server.
-test('review five completed rounds, recover a failed map and replay', async ({ page }) => {
+test('review five completed rounds, recover a failed map and return to results', async ({ page }) => {
   const catalog = JSON.parse(readFileSync('content/catalog.fixture.json', 'utf8'))
   const original = catalog.rounds[0]
   catalog.rounds = Array.from({ length: 5 }, (_, index) => ({
@@ -66,10 +66,15 @@ test('review five completed rounds, recover a failed map and replay', async ({ p
       await page.locator('.campus-map__canvas').click()
       await button('Submit guess').click()
       if (i === 4) await page.route('**/*.geojson', route => route.abort())
-      await button(i === 4 ? 'See results' : 'Next round').click()
+      if (i < 4) await button('Next round').click()
+      else await expect(button('See results')).toBeVisible()
     }
+    const thumbnail = page.locator('.results-gallery button').nth(2)
+    await expect(thumbnail).toBeVisible({ timeout: 8000 })
+    await thumbnail.click()
     const rows = page.locator('.recap-table tbody tr')
     await expect(rows).toHaveCount(5)
+    await expect(rows.nth(2)).toHaveAttribute('data-selected', 'true')
     await expect(rows.filter({ hasText: '360° walk' })).toHaveCount(1)
     await expect(button('Retry map')).toBeVisible()
     await rows.nth(1).getByRole('button').press('Enter')
@@ -85,9 +90,10 @@ test('review five completed rounds, recover a failed map and replay', async ({ p
       await expect(page.locator('.campus-map__distance')).toHaveText(await row.locator('td').nth(1).innerText())
       await expect(page.locator('.campus-map__marker--start')).toHaveCount(1)
     }
-    await button('Play again').click()
-    await expect(page.locator('.timer-pill__round')).toHaveText('Round 1 of 5')
-    await expect(page.locator('.campus-map__marker--start')).toHaveCount(0)
+    await button('Back to results').click()
+    await expect(thumbnail).toBeFocused()
+    await expect(button('Play again')).toHaveCount(0)
+    await expect(page.locator('.distribution-plot rect')).toHaveCount(0)
     expect(errors).toEqual([])
   } finally {
     await server.close()

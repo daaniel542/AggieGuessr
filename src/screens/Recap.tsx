@@ -19,9 +19,10 @@ export function Recap({
   totalScore,
   maxScore,
   credits,
-  onReplay,
-}: RecapProps) {
-  const [selectedIndex, setSelectedIndex] = useState(0)
+  initialIndex,
+  onBack,
+}: RecapProps & { initialIndex: number; onBack: () => void }) {
+  const [selectedIndex, setSelectedIndex] = useState(initialIndex)
   const [mapFailed, setMapFailed] = useState(false)
   const titleRef = useRef<HTMLHeadingElement>(null)
   const preview = useRef<HTMLDialogElement>(null)
@@ -80,7 +81,7 @@ export function Recap({
             </span>
           </h1>
           <div className="recap-score__track" aria-hidden="true">
-            <div style={{ width: `${100 * totalScore / maxScore}%` }} />
+            <div style={{ width: `${maxScore > 0 ? (100 * totalScore) / maxScore : 0}%` }} />
           </div>
         </section>
 
@@ -155,9 +156,9 @@ export function Recap({
           <button
             type="button"
             className="cow-action recap-actions__replay"
-            onClick={onReplay}
+            onClick={onBack}
           >
-            Play again
+            Back to results
           </button>
         </div>
       </div>
